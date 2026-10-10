@@ -1,0 +1,11 @@
+# Ücretli (Starter) plan: uyumaz, 1 GB kalıcı disk. Kullanmak için dosya adını render.yaml yap.
+services:
+  - type: web
+    name: monopoly
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: monopoly-data
+      mountPath: /data
+      sizeGB: 1

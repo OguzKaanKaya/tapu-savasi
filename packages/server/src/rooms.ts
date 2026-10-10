@@ -1,0 +1,136 @@
+import { randomBytes } from 'node:crypto';
+import type { GameState } from '@monopoly/shared';
+
+export interface RoomPlayer {
+  /** Kalıcı oyuncu kimliği (tarayıcıdaki token'dan türetilir, soket kimliği değil). */
+  id: string;
+  name: string;
+  color: string;
+  connected: boolean;
+}
+
+export interface ChatMessage {
+  id: number;
+  from: string;
+  text: string;
+  at: number;
+}
+
+export interface Room {
+  code: string;
+  players: RoomPlayer[];
+  chat: ChatMessage[];
+  game: GameState | null;
+  /** Açık artırma geri sayımı */
+  auctionTimer: ReturnType<typeof setTimeout> | null;
+  auctionKey: string | null;
+  auctionEndsAt: number | null;
+  /** Son hareket zamanı (eski odaları silmek için). */
+  lastActivity: number;
+}
+
+export const MAX_ROOM_PLAYERS = 6;
+export const PLAYER_COLORS = ['#e63946', '#1d6fe0', '#2a9d4a', '#f4a300', '#8e44ad', '#00a5a8'];
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // karışan harfler (0/O, 1/I) yok
+
+/** Oda ve oyuncu kayıtları. Şimdilik bellekte tutulur. */
+export class RoomStore {
+  private rooms = new Map<string, Room>();
+
+  generateCode(): string {
+    for (;;) {
+      const bytes = randomBytes(5);
+      let code = '';
+      for (const b of bytes) code += CODE_ALPHABET[b % CODE_ALPHABET.length];
+      if (!this.rooms.has(code)) return code;
+    }
+  }
+
+  get(code: string): Room | undefined {
+    return this.rooms.get(code.toUpperCase());
+  }
+
+  /** Diskten okunan odayı belleğe koyar; kimse bağlı değildir. */
+  restore(data: { code: string; players: Room['players']; chat: Room['chat']; game: Room['game']; savedAt: number }): Room {
+    const room: Room = {
+      code: data.code,
+      players: data.players.map((p) => ({ ...p, connected: false })),
+      chat: data.chat,
+      game: data.game,
+      auctionTimer: null,
+      auctionKey: null,
+      auctionEndsAt: null,
+      lastActivity: data.savedAt,
+    };
+    for (const gp of room.game?.players ?? []) gp.connected = false;
+    this.rooms.set(room.code, room);
+    return room;
+  }
+
+  all(): Room[] {
+    return [...this.rooms.values()];
+  }
+
+  delete(code: string) {
+    this.rooms.delete(code);
+  }
+
+  codes(): string[] {
+    return [...this.rooms.keys()];
+  }
+
+  create(): Room {
+    const room: Room = {
+      code: this.generateCode(),
+      players: [],
+      chat: [],
+      game: null,
+      auctionTimer: null,
+      auctionKey: null,
+      auctionEndsAt: null,
+      lastActivity: Date.now(),
+    };
+    this.rooms.set(room.code, room);
+    return room;
+  }
+
+  /** Odaya katılır ya da aynı token ile geri bağlanır. */
+  join(code: string, playerId: string, name: string): { room: Room; player: RoomPlayer } | { error: string } {
+    const room = this.get(code);
+    if (!room) return { error: 'Oda bulunamadı' };
+    let player = room.players.find((p) => p.id === playerId);
+    if (player) {
+      player.connected = true;
+      // Oyun başladıktan sonra ad değişmez (oyun durumundaki ad ile tutarlı kalsın)
+      if (!room.game) player.name = name;
+    } else {
+      if (room.players.length >= MAX_ROOM_PLAYERS) return { error: 'Oda dolu' };
+      const color = PLAYER_COLORS.find((c) => !room.players.some((p) => p.color === c)) ?? PLAYER_COLORS[0]!;
+      player = { id: playerId, name, color, connected: true };
+      room.players.push(player);
+    }
+    setGameConnected(room, playerId, true);
+    return { room, player };
+  }
+
+  disconnect(code: string, playerId: string) {
+    const room = this.get(code);
+    const player = room?.players.find((p) => p.id === playerId);
+    if (!room || !player) return;
+    player.connected = false;
+    setGameConnected(room, playerId, false);
+  }
+
+  addChat(room: Room, from: string, text: string): ChatMessage {
+    const last = room.chat[room.chat.length - 1];
+    const msg: ChatMessage = { id: (last?.id ?? 0) + 1, from, text, at: Date.now() };
+    room.chat.push(msg);
+    if (room.chat.length > 100) room.chat.shift();
+    return msg;
+  }
+}
+
+function setGameConnected(room: Room, playerId: string, connected: boolean) {
+  const gp = room.game?.players.find((p) => p.id === playerId);
+  if (gp) gp.connected = connected;
+}

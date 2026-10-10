@@ -1,0 +1,188 @@
+export type Phase =
+  | 'lobby'
+  | 'start-roll' // sıra belirleme zarları (eşitlikte tekrar)
+  | 'roll' // sıradaki oyuncu zar atacak
+  | 'decision' // sahipsiz arsa: al ya da vazgeç
+  | 'auction' // açık artırma
+  | 'jail' // hapisteki oyuncunun seçimi
+  | 'debt' // borç için varlık sat, ipotek et
+  | 'end-turn' // ev yap, turu bitir
+  | 'finished';
+
+export interface Settings {
+  /** Oyun başında seçilir, sonra değişmez. */
+  autoAuction: boolean;
+  startingCash: number;
+  passGoBonus: number;
+  jailFine: number;
+  /** 0.10 = %10 */
+  mortgageInterest: number;
+  auctionSeconds: number;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  autoAuction: true,
+  startingCash: 1500,
+  passGoBonus: 200,
+  jailFine: 50,
+  mortgageInterest: 0.1,
+  auctionSeconds: 10,
+};
+
+import type { ColorGroup } from './board';
+
+export type CapScope =
+  | { type: 'square'; squareId: number }
+  | { type: 'group'; group: ColorGroup }
+  | { type: 'all' };
+
+/** Takasta verilen kapitülasyon: verenin arsalarında karşı tarafa kira indirimi. */
+export interface CapGrant {
+  scope: CapScope;
+  /** 1-100 */
+  discountPct: number;
+  /** null = sınırsız geçiş */
+  uses: number | null;
+}
+
+export interface Capitulation {
+  id: number;
+  /** İndirimi kullanan (kirayı ödeyen) oyuncu */
+  holderId: string;
+  /** Arsaların sahibi (kirayı alan) */
+  grantorId: string;
+  scope: CapScope;
+  discountPct: number;
+  usesLeft: number | null;
+}
+
+export interface TradeBundle {
+  cash: number;
+  squares: number[];
+  jailCards: number;
+  grants: CapGrant[];
+}
+
+export interface Trade {
+  fromId: string;
+  toId: string;
+  /** Teklifi yapanın verdikleri */
+  give: TradeBundle;
+  /** Karşı tarafın vereceği */
+  take: TradeBundle;
+  /** Borç fazında: kabul edilirse kiranın ödenmiş sayılması için teklif. */
+  settlesDebt: boolean;
+}
+
+export interface Player {
+  id: string;
+  name: string;
+  color: string;
+  cash: number;
+  position: number;
+  inJail: boolean;
+  jailTurns: number;
+  jailCards: number;
+  bankrupt: boolean;
+  connected: boolean;
+}
+
+export interface PropertyState {
+  squareId: number;
+  ownerId: string | null;
+  /** 0-4 ev, 5 = otel */
+  houses: number;
+  mortgaged: boolean;
+}
+
+export interface Debt {
+  debtorId: string;
+  /** null = banka */
+  creditorId: string | null;
+  /** Doluysa tutar bu oyuncular arasında eşit bölüşülür (creditorId yok sayılır). */
+  splitAmong?: string[];
+  amount: number;
+  reason: string;
+}
+
+export interface Auction {
+  squareId: number;
+  /** null = banka */
+  sellerId: string | null;
+  /** Açılış fiyatı: yazılı fiyatın yarısı */
+  startBid: number;
+  highBid: number;
+  highBidderId: string | null;
+  /** Kendi arsasını açık artırmaya çıkaran oyuncuda: bittikten sonra dönülecek faz. */
+  resumePhase?: Phase;
+}
+
+export interface GameState {
+  roomCode: string;
+  hostId: string;
+  settings: Settings;
+  phase: Phase;
+  /** Sıra belirlendikten sonra oyun sırasıdır. */
+  players: Player[];
+  currentPlayerId: string;
+  properties: Record<number, PropertyState>;
+  dice: [number, number] | null;
+  doublesCount: number;
+  /** Bu zar çift olduğu için oyuncu çözümden sonra tekrar atacak. */
+  extraRoll: boolean;
+  /** Borç ödendikten sonra yapılacak hareket (hapis cezası sonrası). */
+  pendingMove: number | null;
+  /** Sıra belirleme: sıralı gruplar, eşit olanlar aynı grupta. */
+  startGroups: string[][];
+  startRolls: Record<string, number>;
+  /** Açık borçlar (oyuncu başına en fazla bir). Doluyken faz 'debt'. */
+  debts: Debt[];
+  auction: Auction | null;
+  /** Bu tur ev dikilen arsalar (arsa başına tur başına 1 ev). */
+  builtThisTurn: number[];
+  /** Kart destesi sıraları (kart numaraları). Sunucu istemciye boş gönderir. */
+  decks: { chance: number[]; chest: number[] };
+  /** Hapisten Çık kartı oyuncuda mı (desteye dönene kadar). */
+  jailCardOut: { chance: boolean; chest: boolean };
+  /** Son çekilen kart (arayüzde gösterilir). */
+  lastCard: { deck: 'chance' | 'chest'; text: string; playerId: string } | null;
+  trade: Trade | null;
+  capitulations: Capitulation[];
+  nextCapId: number;
+  winnerId: string | null;
+  log: string[];
+  /** Her değişiklikte artar. */
+  version: number;
+}
+
+export type Action =
+  | { type: 'start-roll'; playerId: string; dice: [number, number] }
+  | { type: 'roll'; playerId: string; dice: [number, number] }
+  | { type: 'buy'; playerId: string }
+  | { type: 'decline'; playerId: string }
+  | { type: 'bid'; playerId: string; amount: number }
+  | { type: 'auction-end' }
+  | { type: 'auction-start'; playerId: string; squareId: number; startBid?: number }
+  | { type: 'jail-pay'; playerId: string }
+  | { type: 'jail-card'; playerId: string }
+  | { type: 'jail-roll'; playerId: string; dice: [number, number] }
+  | { type: 'build-house'; playerId: string; squareId: number }
+  | { type: 'sell-house'; playerId: string; squareId: number }
+  | { type: 'mortgage'; playerId: string; squareId: number }
+  | { type: 'unmortgage'; playerId: string; squareId: number }
+  | { type: 'pay-debt'; playerId: string }
+  | { type: 'declare-bankruptcy'; playerId: string }
+  | { type: 'end-turn'; playerId: string }
+  | {
+      type: 'trade-propose';
+      playerId: string;
+      toId: string;
+      give: TradeBundle;
+      take: TradeBundle;
+      settlesDebt: boolean;
+    }
+  | { type: 'trade-accept'; playerId: string }
+  | { type: 'trade-reject'; playerId: string }
+  | { type: 'trade-cancel'; playerId: string };
+
+export type ApplyResult = { ok: true; state: GameState } | { ok: false; error: string };

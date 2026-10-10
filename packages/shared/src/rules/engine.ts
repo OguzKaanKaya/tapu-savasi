@@ -1,0 +1,1099 @@
+import {
+  BOARD,
+  BOARD_SIZE,
+  GROUP_SQUARES,
+  JAIL_POSITION,
+  isOwnable,
+  mortgageValue,
+  type OwnableSquare,
+} from '../board';
+import {
+  DEFAULT_SETTINGS,
+  type Action,
+  type ApplyResult,
+  type GameState,
+  type Player,
+  type Settings,
+} from '../types';
+import { CARDS, shuffledDeck, type DeckName } from '../cards';
+import { computeRent, ownsFullGroup } from './rent';
+import type { CapScope, Capitulation, TradeBundle } from '../types';
+
+export interface NewPlayer {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 6;
+
+/** Yeni oyun kurar. Önce sıra belirleme zarları atılır. */
+export function createGame(
+  roomCode: string,
+  hostId: string,
+  newPlayers: NewPlayer[],
+  settings: Partial<Settings> = {},
+  rng: () => number = Math.random,
+): GameState {
+  if (newPlayers.length < MIN_PLAYERS || newPlayers.length > MAX_PLAYERS) {
+    throw new Error(`Oyuncu sayısı ${MIN_PLAYERS}-${MAX_PLAYERS} arasında olmalı`);
+  }
+  const s: Settings = { ...DEFAULT_SETTINGS, ...settings };
+  const players: Player[] = newPlayers.map((p) => ({
+    ...p,
+    cash: s.startingCash,
+    position: 0,
+    inJail: false,
+    jailTurns: 0,
+    jailCards: 0,
+    bankrupt: false,
+    connected: true,
+  }));
+  const properties: GameState['properties'] = {};
+  for (const sq of BOARD) {
+    if (isOwnable(sq)) {
+      properties[sq.id] = { squareId: sq.id, ownerId: null, houses: 0, mortgaged: false };
+    }
+  }
+  return {
+    roomCode,
+    hostId,
+    settings: s,
+    phase: 'start-roll',
+    players,
+    currentPlayerId: players[0]!.id,
+    properties,
+    dice: null,
+    doublesCount: 0,
+    extraRoll: false,
+    pendingMove: null,
+    startGroups: [players.map((p) => p.id)],
+    startRolls: {},
+    debts: [],
+    auction: null,
+    builtThisTurn: [],
+    decks: { chance: shuffledDeck('chance', rng), chest: shuffledDeck('chest', rng) },
+    jailCardOut: { chance: false, chest: false },
+    lastCard: null,
+    trade: null,
+    capitulations: [],
+    nextCapId: 1,
+    winnerId: null,
+    log: ['Oyun kuruldu. Sıra belirlemek için herkes zar atsın.'],
+    version: 0,
+  };
+}
+
+/** Kural motorunun tek giriş noktası: saf fonksiyon, eski durumu değiştirmez. */
+export function applyAction(prev: GameState, action: Action): ApplyResult {
+  const state = structuredClone(prev);
+  let error: string | null;
+  try {
+    error = handle(state, action);
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+  if (error) return { ok: false, error };
+  state.version += 1;
+  return { ok: true, state };
+}
+
+// ---------------------------------------------------------------- yardımcılar
+
+const LOG_LIMIT = 60;
+
+function log(state: GameState, msg: string) {
+  state.log.push(msg);
+  if (state.log.length > LOG_LIMIT) state.log.splice(0, state.log.length - LOG_LIMIT);
+}
+
+function player(state: GameState, id: string): Player {
+  const p = state.players.find((x) => x.id === id);
+  if (!p) throw new Error('Oyuncu bulunamadı');
+  return p;
+}
+
+function current(state: GameState): Player {
+  return player(state, state.currentPlayerId);
+}
+
+export function activePlayers(state: GameState): Player[] {
+  return state.players.filter((p) => !p.bankrupt);
+}
+
+function validDice(d: [number, number]): boolean {
+  return d.every((v) => Number.isInteger(v) && v >= 1 && v <= 6);
+}
+
+function ownable(squareId: number): OwnableSquare | null {
+  const sq = BOARD[squareId];
+  return sq && isOwnable(sq) ? sq : null;
+}
+
+/** Çözümden sonra tur nasıl devam eder: çift attıysa tekrar zar, yoksa tur sonu. */
+function afterResolve(state: GameState) {
+  state.phase = state.extraRoll ? 'roll' : 'end-turn';
+}
+
+/** Parayı öder. Yetmezse borç fazına geçer ve false döner. */
+function charge(
+  state: GameState,
+  debtorId: string,
+  creditorId: string | null,
+  amount: number,
+  reason: string,
+): boolean {
+  const debtor = player(state, debtorId);
+  if (debtor.cash >= amount) {
+    debtor.cash -= amount;
+    if (creditorId) player(state, creditorId).cash += amount;
+    return true;
+  }
+  openDebt(state, { debtorId, creditorId, amount, reason });
+  log(state, `${debtor.name} ${amount} ödemek zorunda ama parası yetmiyor (${reason}).`);
+  return false;
+}
+
+function sendToJail(state: GameState, p: Player) {
+  p.position = JAIL_POSITION;
+  p.inJail = true;
+  p.jailTurns = 0;
+  state.extraRoll = false;
+  log(state, `${p.name} hapse gitti.`);
+}
+
+function nextTurn(state: GameState) {
+  const order = state.players;
+  let idx = order.findIndex((p) => p.id === state.currentPlayerId);
+  for (let i = 0; i < order.length; i++) {
+    idx = (idx + 1) % order.length;
+    if (!order[idx]!.bankrupt) break;
+  }
+  const next = order[idx]!;
+  state.currentPlayerId = next.id;
+  state.doublesCount = 0;
+  state.extraRoll = false;
+  state.builtThisTurn = [];
+  state.lastCard = null;
+  state.dice = null;
+  state.phase = next.inJail ? 'jail' : 'roll';
+  log(state, `Sıra ${next.name} oyuncusunda.`);
+}
+
+function checkWinner(state: GameState): boolean {
+  const alive = activePlayers(state);
+  if (alive.length === 1) {
+    state.phase = 'finished';
+    state.debts = [];
+    state.trade = null;
+    state.auction = null;
+    state.winnerId = alive[0]!.id;
+    log(state, `${alive[0]!.name} oyunu kazandı!`);
+    return true;
+  }
+  return false;
+}
+
+/** Piyonu ilerletir, Başlangıç maaşını verir ve geldiği kareyi uygular. */
+function moveBy(state: GameState, p: Player, steps: number) {
+  const target = p.position + steps;
+  if (target >= BOARD_SIZE) {
+    p.cash += state.settings.passGoBonus;
+    log(state, `${p.name} Başlangıç'tan geçti, ${state.settings.passGoBonus} aldı.`);
+  }
+  p.position = target % BOARD_SIZE;
+  resolveSquare(state, p);
+}
+
+interface LandOpts {
+  /** Kartla gelinen istasyonda kira 2 kat. */
+  stationX2?: boolean;
+  /** Kartla gelinen şirkette kira zarın 10 katı. */
+  utilityTen?: boolean;
+}
+
+function resolveSquare(state: GameState, p: Player, opts: LandOpts = {}) {
+  const sq = BOARD[p.position]!;
+  log(state, `${p.name} → ${sq.name}`);
+  switch (sq.kind) {
+    case 'go':
+    case 'jail':
+    case 'parking':
+      break;
+    case 'gotojail':
+      sendToJail(state, p);
+      break;
+    case 'chance':
+    case 'chest':
+      if (!drawCard(state, p, sq.kind)) return;
+      break;
+    case 'tax':
+      if (!charge(state, p.id, null, sq.amount, sq.name)) return;
+      break;
+    default: {
+      const prop = state.properties[sq.id]!;
+      if (!prop.ownerId) {
+        state.phase = 'decision';
+        return;
+      }
+      if (prop.ownerId !== p.id && !prop.mortgaged) {
+        let rent = computeRent(state, sq.id);
+        if (opts.stationX2 && sq.kind === 'station') rent *= 2;
+        if (opts.utilityTen && sq.kind === 'utility') rent = (state.dice ? state.dice[0] + state.dice[1] : 7) * 10;
+        const owner = player(state, prop.ownerId);
+        rent = applyCapitulation(state, p, owner, sq.id, rent);
+        log(state, `${p.name}, ${owner.name} oyuncusuna ${rent} kira ödüyor.`);
+        if (rent > 0) {
+          // Kira her zaman borç olarak açılır: kiracı öder ya da kira yerine takas teklif eder.
+          openDebt(state, { debtorId: p.id, creditorId: owner.id, amount: rent, reason: `${sq.name} kirası` });
+          return;
+        }
+      }
+    }
+  }
+  afterResolve(state);
+}
+
+/** Ön tanım: kartın sonucu oyunu bekletiyorsa (borç, karar) false döner. */
+function drawCard(state: GameState, p: Player, deck: DeckName): boolean {
+  let order = state.decks[deck];
+  if (order.length === 0) order = state.decks[deck] = shuffledDeck(deck, () => 0.999999);
+  const idx = order.shift()!;
+  const card = CARDS[deck][idx]!;
+  const e = card.effect;
+  const title = deck === 'chance' ? 'Şans' : 'Kasa';
+  state.lastCard = { deck, text: card.text, playerId: p.id };
+  log(state, `${title}: ${card.text}`);
+  if (e.k === 'jailcard') {
+    state.jailCardOut[deck] = true;
+    p.jailCards += 1;
+  } else {
+    order.push(idx);
+  }
+
+  switch (e.k) {
+    case 'collect':
+      p.cash += e.amount;
+      return true;
+    case 'pay':
+      return charge(state, p.id, null, e.amount, card.text);
+    case 'jailcard':
+      return true;
+    case 'jail':
+      sendToJail(state, p);
+      return true;
+    case 'advance': {
+      if (e.to < p.position) {
+        p.cash += state.settings.passGoBonus;
+        log(state, `${p.name} Başlangıç'tan geçti, ${state.settings.passGoBonus} aldı.`);
+      }
+      p.position = e.to;
+      resolveSquare(state, p);
+      return false; // resolveSquare faz/ek işlemleri kendisi ayarlar
+    }
+    case 'back':
+      p.position = (p.position - e.steps + BOARD_SIZE) % BOARD_SIZE;
+      resolveSquare(state, p);
+      return false;
+    case 'nearest': {
+      let pos = p.position;
+      for (let i = 0; i < BOARD_SIZE; i++) {
+        pos = (pos + 1) % BOARD_SIZE;
+        if (BOARD[pos]!.kind === e.what) break;
+      }
+      if (pos < p.position) {
+        p.cash += state.settings.passGoBonus;
+        log(state, `${p.name} Başlangıç'tan geçti, ${state.settings.passGoBonus} aldı.`);
+      }
+      p.position = pos;
+      resolveSquare(state, p, e.what === 'station' ? { stationX2: true } : { utilityTen: true });
+      return false;
+    }
+    case 'repairs': {
+      let total = 0;
+      for (const prop of Object.values(state.properties)) {
+        if (prop.ownerId !== p.id) continue;
+        total += prop.houses === 5 ? e.hotel : prop.houses * e.house;
+      }
+      if (total === 0) return true;
+      return charge(state, p.id, null, total, card.text);
+    }
+    case 'payEach': {
+      const others = activePlayers(state).filter((o) => o.id !== p.id);
+      const total = e.amount * others.length;
+      if (total === 0) return true;
+      if (p.cash >= total) {
+        p.cash -= total;
+        for (const o of others) o.cash += e.amount;
+        return true;
+      }
+      openDebt(state, {
+        debtorId: p.id,
+        creditorId: null,
+        splitAmong: others.map((o) => o.id),
+        amount: total,
+        reason: 'Başkanlık ödemesi',
+      });
+      return false;
+    }
+    case 'collectEach': {
+      let owing = false;
+      for (const o of activePlayers(state)) {
+        if (o.id === p.id) continue;
+        if (o.cash >= e.amount) {
+          o.cash -= e.amount;
+          p.cash += e.amount;
+        } else {
+          owing = true;
+          openDebt(state, { debtorId: o.id, creditorId: p.id, amount: e.amount, reason: card.text });
+        }
+      }
+      return !owing;
+    }
+  }
+}
+
+/** Kullanılan ya da bankaya dönen Hapisten Çık kartını desteye geri koyar. */
+function returnJailCard(state: GameState) {
+  const deck: DeckName = state.jailCardOut.chance ? 'chance' : 'chest';
+  state.jailCardOut[deck] = false;
+  const idx = CARDS[deck].findIndex((c) => c.effect.k === 'jailcard');
+  state.decks[deck].push(idx);
+}
+
+function groupOf(squareId: number): number[] | null {
+  const sq = BOARD[squareId];
+  return sq && sq.kind === 'property' ? GROUP_SQUARES[sq.group] : null;
+}
+
+// ----------------------------------------------------------------- işleyiciler
+
+/** Hata mesajı döner, başarıda null. Başarıda state yerinde değiştirilmiştir. */
+function handle(state: GameState, a: Action): string | null {
+  if (state.phase === 'finished') return 'Oyun bitti';
+  switch (a.type) {
+    case 'start-roll':
+      return startRoll(state, a.playerId, a.dice);
+    case 'roll':
+      return roll(state, a.playerId, a.dice);
+    case 'buy':
+      return buy(state, a.playerId);
+    case 'decline':
+      return decline(state, a.playerId);
+    case 'bid':
+      return bid(state, a.playerId, a.amount);
+    case 'auction-start':
+      return auctionStart(state, a.playerId, a.squareId, a.startBid);
+    case 'auction-end':
+      return auctionEnd(state);
+    case 'jail-pay':
+      return jailPay(state, a.playerId);
+    case 'jail-card':
+      return jailCard(state, a.playerId);
+    case 'jail-roll':
+      return jailRoll(state, a.playerId, a.dice);
+    case 'build-house':
+      return buildHouse(state, a.playerId, a.squareId);
+    case 'sell-house':
+      return sellHouse(state, a.playerId, a.squareId);
+    case 'mortgage':
+      return setMortgage(state, a.playerId, a.squareId, true);
+    case 'unmortgage':
+      return setMortgage(state, a.playerId, a.squareId, false);
+    case 'pay-debt':
+      return payDebt(state, a.playerId);
+    case 'declare-bankruptcy':
+      return declareBankruptcy(state, a.playerId);
+    case 'end-turn':
+      return endTurn(state, a.playerId);
+    case 'trade-propose':
+      return tradePropose(state, a);
+    case 'trade-accept':
+      return tradeAccept(state, a.playerId);
+    case 'trade-reject':
+      return tradeReject(state, a.playerId, 'reject');
+    case 'trade-cancel':
+      return tradeReject(state, a.playerId, 'cancel');
+    default:
+      return 'Bilinmeyen komut';
+  }
+}
+
+function requireTurn(state: GameState, playerId: string, phase: GameState['phase']): string | null {
+  if (state.phase !== phase) return 'Şu an bu komut geçerli değil';
+  if (state.currentPlayerId !== playerId) return 'Sıra sende değil';
+  return null;
+}
+
+function startRoll(state: GameState, playerId: string, dice: [number, number]): string | null {
+  if (state.phase !== 'start-roll') return 'Sıra belirleme bitti';
+  if (!validDice(dice)) return 'Geçersiz zar';
+  const gi = state.startGroups.findIndex((g) => g.length > 1);
+  if (gi < 0) return 'Sıra zaten belirlendi';
+  const group = state.startGroups[gi]!;
+  if (!group.includes(playerId)) return 'Bu turda zar atman gerekmiyor';
+  if (state.startRolls[playerId] !== undefined) return 'Zaten attın';
+
+  const total = dice[0] + dice[1];
+  state.startRolls[playerId] = total;
+  log(state, `${player(state, playerId).name} sıra zarı: ${total}`);
+
+  if (!group.every((id) => state.startRolls[id] !== undefined)) return null;
+
+  // Grubu toplamlara göre böl: yüksek olan öne, eşit olanlar yeni grup (tekrar atacak)
+  const byTotal = new Map<number, string[]>();
+  for (const id of group) {
+    const t = state.startRolls[id]!;
+    byTotal.set(t, [...(byTotal.get(t) ?? []), id]);
+  }
+  const subgroups = [...byTotal.keys()].sort((x, y) => y - x).map((t) => byTotal.get(t)!);
+  state.startGroups.splice(gi, 1, ...subgroups);
+  state.startRolls = {};
+
+  if (state.startGroups.every((g) => g.length === 1)) {
+    const order = state.startGroups.flat();
+    state.players = order.map((id) => player(state, id));
+    state.currentPlayerId = order[0]!;
+    state.phase = 'roll';
+    log(state, `Sıra belirlendi: ${state.players.map((p) => p.name).join(', ')}.`);
+  } else {
+    const tied = state.startGroups.find((g) => g.length > 1)!;
+    log(state, `Eşitlik var, ${tied.map((id) => player(state, id).name).join(', ')} tekrar atsın.`);
+  }
+  return null;
+}
+
+function roll(state: GameState, playerId: string, dice: [number, number]): string | null {
+  const err = requireTurn(state, playerId, 'roll');
+  if (err) return err;
+  if (!validDice(dice)) return 'Geçersiz zar';
+  const p = current(state);
+  if (p.inJail) return 'Hapistesin';
+
+  state.dice = dice;
+  const isDouble = dice[0] === dice[1];
+  state.doublesCount = isDouble ? state.doublesCount + 1 : 0;
+  log(state, `${p.name} zar attı: ${dice[0]} + ${dice[1]}${isDouble ? ' (çift)' : ''}`);
+
+  if (isDouble && state.doublesCount >= 3) {
+    log(state, 'Üst üste üçüncü çift: hareket etmeden hapse.');
+    sendToJail(state, p);
+    state.phase = 'end-turn';
+    return null;
+  }
+  state.extraRoll = isDouble;
+  moveBy(state, p, dice[0] + dice[1]);
+  return null;
+}
+
+function buy(state: GameState, playerId: string): string | null {
+  const err = requireTurn(state, playerId, 'decision');
+  if (err) return err;
+  const p = current(state);
+  const sq = ownable(p.position);
+  if (!sq) return 'Burada satın alınacak bir şey yok';
+  if (p.cash < sq.price) return 'Paran yetmiyor';
+  p.cash -= sq.price;
+  state.properties[sq.id]!.ownerId = p.id;
+  log(state, `${p.name}, ${sq.name} arsasını ${sq.price} karşılığında aldı.`);
+  afterResolve(state);
+  return null;
+}
+
+function decline(state: GameState, playerId: string): string | null {
+  const err = requireTurn(state, playerId, 'decision');
+  if (err) return err;
+  const p = current(state);
+  const sq = ownable(p.position);
+  if (!sq) return 'Burada satın alınacak bir şey yok';
+  if (!state.settings.autoAuction) {
+    log(state, `${p.name} ${sq.name} arsasını almadı.`);
+    afterResolve(state);
+    return null;
+  }
+  state.auction = {
+    squareId: sq.id,
+    sellerId: null,
+    startBid: Math.floor(sq.price / 2),
+    highBid: 0,
+    highBidderId: null,
+  };
+  state.phase = 'auction';
+  log(state, `${sq.name} açık artırmaya çıktı, açılış ${state.auction.startBid}.`);
+  return null;
+}
+
+function bid(state: GameState, playerId: string, amount: number): string | null {
+  if (state.phase !== 'auction' || !state.auction) return 'Açık artırma yok';
+  const auc = state.auction;
+  const p = player(state, playerId);
+  if (p.bankrupt) return 'İflas ettin';
+  if (auc.sellerId === playerId) return 'Kendi arsana teklif veremezsin';
+  if (!Number.isInteger(amount)) return 'Teklif tam sayı olmalı';
+  const min = auc.highBidderId === null ? auc.startBid : auc.highBid + 1;
+  if (amount < min) return `En az ${min} teklif vermelisin`;
+  if (amount > p.cash) return 'Teklif paranı aşıyor';
+  auc.highBid = amount;
+  auc.highBidderId = playerId;
+  log(state, `${p.name} ${amount} teklif etti.`);
+  return null;
+}
+
+function auctionEnd(state: GameState): string | null {
+  if (state.phase !== 'auction' || !state.auction) return 'Açık artırma yok';
+  const auc = state.auction;
+  const sq = ownable(auc.squareId)!;
+  if (auc.highBidderId) {
+    const winner = player(state, auc.highBidderId);
+    winner.cash -= auc.highBid;
+    if (auc.sellerId) player(state, auc.sellerId).cash += auc.highBid;
+    transferSquare(state, sq.id, winner.id);
+    log(state, `${winner.name}, ${sq.name} arsasını ${auc.highBid} karşılığında kazandı.`);
+  } else {
+    log(state, `${sq.name} için kimse teklif vermedi.`);
+  }
+  state.auction = null;
+  if (auc.resumePhase) state.phase = auc.resumePhase;
+  else afterResolve(state);
+  return null;
+}
+
+/** Oyuncu kendi arsasını açık artırmaya çıkarır (kendi turunda). */
+function auctionStart(state: GameState, playerId: string, squareId: number, startBid?: number): string | null {
+  if (state.currentPlayerId !== playerId) return 'Sıra sende değil';
+  if (state.phase !== 'roll' && state.phase !== 'jail' && state.phase !== 'end-turn') {
+    return 'Şu an açık artırma başlatılamaz';
+  }
+  const sq = ownable(squareId);
+  const prop = state.properties[squareId];
+  if (!sq || !prop || prop.ownerId !== playerId) return 'Bu arsa senin değil';
+  const group = groupOf(squareId) ?? [squareId];
+  if (group.some((g) => (state.properties[g]?.houses ?? 0) > 0)) {
+    return 'Grupta ev/otel var, önce satmalısın';
+  }
+  if (state.trade) return 'Bekleyen bir takas var';
+  if (startBid !== undefined && (!Number.isInteger(startBid) || startBid < 1)) return 'Açılış fiyatı en az 1 olmalı';
+  if (activePlayers(state).length < 2) return 'Teklif verecek oyuncu yok';
+  state.auction = {
+    squareId,
+    sellerId: playerId,
+    startBid: startBid ?? Math.floor(sq.price / 2),
+    highBid: 0,
+    highBidderId: null,
+    resumePhase: state.phase,
+  };
+  state.phase = 'auction';
+  log(state, `${player(state, playerId).name} ${sq.name} arsasını açık artırmaya çıkardı, açılış ${state.auction.startBid}.`);
+  return null;
+}
+
+function jailPay(state: GameState, playerId: string): string | null {
+  const err = requireTurn(state, playerId, 'jail');
+  if (err) return err;
+  const p = current(state);
+  if (p.cash < state.settings.jailFine) return 'Cezayı ödemeye paran yetmiyor';
+  p.cash -= state.settings.jailFine;
+  p.inJail = false;
+  p.jailTurns = 0;
+  state.phase = 'roll';
+  log(state, `${p.name} ${state.settings.jailFine} ödeyip hapisten çıktı.`);
+  return null;
+}
+
+function jailCard(state: GameState, playerId: string): string | null {
+  const err = requireTurn(state, playerId, 'jail');
+  if (err) return err;
+  const p = current(state);
+  if (p.jailCards < 1) return 'Hapisten Çık kartın yok';
+  p.jailCards -= 1;
+  returnJailCard(state);
+  p.inJail = false;
+  p.jailTurns = 0;
+  state.phase = 'roll';
+  log(state, `${p.name} Hapisten Çık kartını kullandı.`);
+  return null;
+}
+
+function jailRoll(state: GameState, playerId: string, dice: [number, number]): string | null {
+  const err = requireTurn(state, playerId, 'jail');
+  if (err) return err;
+  if (!validDice(dice)) return 'Geçersiz zar';
+  const p = current(state);
+  state.dice = dice;
+  const sum = dice[0] + dice[1];
+  log(state, `${p.name} hapisteyken zar attı: ${dice[0]} + ${dice[1]}`);
+
+  if (dice[0] === dice[1]) {
+    p.inJail = false;
+    p.jailTurns = 0;
+    state.extraRoll = false; // çiftle çıkınca ek zar yok
+    log(state, `${p.name} çift atıp hapisten çıktı.`);
+    moveBy(state, p, sum);
+    return null;
+  }
+
+  p.jailTurns += 1;
+  if (p.jailTurns < 3) {
+    log(state, `${p.name} hapiste kaldı (${p.jailTurns}. deneme).`);
+    state.phase = 'end-turn';
+    return null;
+  }
+
+  // Üçüncü başarısız deneme: cezayı öde, son zar kadar ilerle
+  state.pendingMove = sum;
+  if (charge(state, p.id, null, state.settings.jailFine, 'hapis cezası')) {
+    p.inJail = false;
+    p.jailTurns = 0;
+    state.pendingMove = null;
+    state.extraRoll = false;
+    moveBy(state, p, sum);
+  }
+  return null;
+}
+
+function buildHouse(state: GameState, playerId: string, squareId: number): string | null {
+  if (!['roll', 'end-turn', 'jail'].includes(state.phase)) return 'Şu an ev yapılamaz';
+  if (state.currentPlayerId !== playerId) return 'Sadece kendi sırandan ev yapabilirsin';
+  const sq = BOARD[squareId];
+  if (!sq || sq.kind !== 'property') return 'Bu karede ev yapılamaz';
+  const prop = state.properties[squareId]!;
+  if (prop.ownerId !== playerId) return 'Bu arsa senin değil';
+  if (!ownsFullGroup(state, playerId, sq.group)) return 'Renk grubunun tamamı sende olmalı';
+  const group = GROUP_SQUARES[sq.group];
+  if (group.some((id) => state.properties[id]!.mortgaged)) return 'Gruptaki bir arsa ipotekli';
+  if (prop.houses >= 5) return 'Bu arsada zaten otel var';
+  const minHouses = Math.min(...group.map((id) => state.properties[id]!.houses));
+  if (prop.houses > minHouses) return 'Evler dengeli yapılmalı';
+  if (state.builtThisTurn.includes(squareId)) return 'Bir arsaya tur başına en fazla 1 ev';
+  const p = player(state, playerId);
+  if (p.cash < sq.houseCost) return 'Paran yetmiyor';
+
+  p.cash -= sq.houseCost;
+  prop.houses += 1;
+  state.builtThisTurn.push(squareId);
+  log(state, `${p.name}, ${sq.name} arsasına ${prop.houses === 5 ? 'otel' : 'ev'} yaptı.`);
+  return null;
+}
+
+function sellHouse(state: GameState, playerId: string, squareId: number): string | null {
+  if (['lobby', 'start-roll', 'auction'].includes(state.phase)) return 'Şu an satış yapılamaz';
+  const sq = BOARD[squareId];
+  if (!sq || sq.kind !== 'property') return 'Bu karede ev yok';
+  const prop = state.properties[squareId]!;
+  if (prop.ownerId !== playerId) return 'Bu arsa senin değil';
+  if (prop.houses < 1) return 'Satılacak yapı yok';
+  const group = GROUP_SQUARES[sq.group];
+  const maxHouses = Math.max(...group.map((id) => state.properties[id]!.houses));
+  if (prop.houses < maxHouses) return 'Yapılar dengeli sökülmeli';
+  const p = player(state, playerId);
+  const was = prop.houses;
+  prop.houses -= 1;
+  p.cash += Math.floor(sq.houseCost / 2);
+  log(state, `${p.name}, ${sq.name} arsasından ${was === 5 ? 'oteli' : 'evi'} sattı.`);
+  return null;
+}
+
+function setMortgage(
+  state: GameState,
+  playerId: string,
+  squareId: number,
+  mortgage: boolean,
+): string | null {
+  if (['lobby', 'start-roll', 'auction'].includes(state.phase)) return 'Şu an ipotek yapılamaz';
+  const sq = ownable(squareId);
+  if (!sq) return 'Bu kare ipotek edilemez';
+  const prop = state.properties[squareId]!;
+  if (prop.ownerId !== playerId) return 'Bu arsa senin değil';
+  const p = player(state, playerId);
+  const value = mortgageValue(sq);
+
+  if (mortgage) {
+    if (prop.mortgaged) return 'Zaten ipotekli';
+    const group = groupOf(squareId);
+    if (group && group.some((id) => state.properties[id]!.houses > 0)) {
+      return 'Önce gruptaki ev ve otelleri sat';
+    }
+    prop.mortgaged = true;
+    p.cash += value;
+    log(state, `${p.name}, ${sq.name} arsasını ipotek etti (+${value}).`);
+    return null;
+  }
+
+  if (!prop.mortgaged) return 'Zaten ipoteksiz';
+  // Kayan nokta hatasına karşı yuvarla (50 * 1.1 = 55.00000000000001)
+  const cost = Math.ceil(Math.round(value * (1 + state.settings.mortgageInterest) * 1e6) / 1e6);
+  if (p.cash < cost) return 'Paran yetmiyor';
+  p.cash -= cost;
+  prop.mortgaged = false;
+  log(state, `${p.name}, ${sq.name} ipoteğini ${cost} ödeyerek kaldırdı.`);
+  return null;
+}
+
+function payDebt(state: GameState, playerId: string): string | null {
+  const debt = debtOf(state, playerId);
+  if (state.phase !== 'debt' || !debt) return 'Borcun yok';
+  const p = player(state, playerId);
+  if (p.cash < debt.amount) return 'Paran hâlâ yetmiyor';
+  p.cash -= debt.amount;
+  payCreditors(state, debt, debt.amount);
+  state.debts = state.debts.filter((d) => d !== debt);
+  log(state, `${p.name} borcunu ödedi (${debt.amount}).`);
+  debtCleared(state, p);
+  return null;
+}
+
+/** Alacaklıya (ya da bölüşülen oyunculara) parayı verir; banka ise para yok olur. */
+function payCreditors(state: GameState, debt: GameState['debts'][number], amount: number) {
+  if (debt.splitAmong?.length) {
+    const share = Math.floor(amount / debt.splitAmong.length);
+    for (const id of debt.splitAmong) player(state, id).cash += share;
+  } else if (debt.creditorId) {
+    player(state, debt.creditorId).cash += amount;
+  }
+}
+
+/** Bir borç kapandıktan sonra: hâlâ borç varsa bekle, yoksa oyunu sürdür. */
+function debtCleared(state: GameState, p: Player) {
+  if (state.trade?.settlesDebt && !debtOf(state, state.trade.fromId)) state.trade = null;
+  if (state.debts.length > 0) return;
+  if (state.pendingMove !== null) {
+    const cur = current(state);
+    const steps = state.pendingMove;
+    state.pendingMove = null;
+    cur.inJail = false;
+    cur.jailTurns = 0;
+    state.extraRoll = false;
+    moveBy(state, cur, steps);
+  } else {
+    afterResolve(state);
+  }
+  void p;
+}
+
+/** Evleri yarı fiyata satar, tüm arsaları ipotek eder. Oyuncunun parası artar. */
+function liquidate(state: GameState, p: Player) {
+  for (const prop of Object.values(state.properties)) {
+    if (prop.ownerId !== p.id) continue;
+    const sq = BOARD[prop.squareId]!;
+    if (sq.kind === 'property' && prop.houses > 0) {
+      p.cash += prop.houses * Math.floor(sq.houseCost / 2);
+      prop.houses = 0;
+    }
+    if (!prop.mortgaged) {
+      prop.mortgaged = true;
+      p.cash += mortgageValue(sq as OwnableSquare);
+    }
+  }
+}
+
+/** Her şeyi paraya çevirince borç ödenir mi? */
+function liquidationValue(state: GameState, p: Player): number {
+  let total = p.cash;
+  for (const prop of Object.values(state.properties)) {
+    if (prop.ownerId !== p.id) continue;
+    const sq = BOARD[prop.squareId]!;
+    if (sq.kind === 'property') total += prop.houses * Math.floor(sq.houseCost / 2);
+    if (!prop.mortgaged) total += mortgageValue(sq as OwnableSquare);
+  }
+  return total;
+}
+
+/** Borcu olmayan oyuncunun gönüllü iflası: her şey (para, arsa, bina, kart) bankaya gider. */
+function resign(state: GameState, playerId: string): string | null {
+  if (['lobby', 'start-roll', 'finished'].includes(state.phase)) return 'Şu an iflas edilemez';
+  if (state.phase === 'auction') return 'Açık artırma bitince iflas edebilirsin';
+  const p = player(state, playerId);
+  if (p.bankrupt) return 'Zaten iflas ettin';
+  for (const prop of Object.values(state.properties)) {
+    if (prop.ownerId !== p.id) continue;
+    prop.ownerId = null;
+    prop.houses = 0;
+    prop.mortgaged = false;
+  }
+  for (let i = 0; i < p.jailCards; i++) returnJailCard(state);
+  p.jailCards = 0;
+  p.cash = 0;
+  p.bankrupt = true;
+  p.inJail = false;
+  state.capitulations = state.capitulations.filter((c) => c.holderId !== p.id && c.grantorId !== p.id);
+  if (state.trade && (state.trade.fromId === p.id || state.trade.toId === p.id)) state.trade = null;
+  state.debts = state.debts.filter((d) => d.creditorId !== p.id);
+  log(state, `${p.name} iflas etmeyi seçti, her şeyi bankaya gitti.`);
+  if (checkWinner(state)) return null;
+  if (p.id === state.currentPlayerId) {
+    state.pendingMove = null;
+    state.extraRoll = false;
+    state.debts = [];
+    nextTurn(state);
+  } else if (state.phase === 'debt' && state.debts.length === 0) {
+    debtCleared(state, p);
+  }
+  return null;
+}
+
+/**
+ * İflas, oyuncu isteyince çalışır (oyuncu önce kendi satıp takas yapabilir).
+ * - Her şey paraya çevrilince borç ödenebiliyorsa: borç ödenir, artan para bankaya gider, arsalar sahipsiz kalır.
+ * - Ödenemiyorsa: tüm para ve (ipotekli) arsalar alacaklıya geçer. Banka ya da bölüşülen borçta arsalar bankaya döner.
+ */
+function declareBankruptcy(state: GameState, playerId: string): string | null {
+  const debt = debtOf(state, playerId);
+  if (!debt) return resign(state, playerId);
+  if (state.phase !== 'debt') return 'İflas edecek bir borç yok';
+  const p = player(state, playerId);
+  const creditor = debt.creditorId && !debt.splitAmong?.length ? player(state, debt.creditorId) : null;
+  const canPay = liquidationValue(state, p) >= debt.amount;
+
+  liquidate(state, p);
+  if (canPay) {
+    p.cash -= debt.amount;
+    payCreditors(state, debt, debt.amount);
+    log(state, `${p.name} varlıklarını satıp borcunu ödedi, ${p.cash} artan para bankaya gitti.`);
+    p.cash = 0;
+    for (const prop of Object.values(state.properties)) {
+      if (prop.ownerId !== p.id) continue;
+      prop.ownerId = null;
+      prop.mortgaged = false;
+    }
+    for (let i = 0; i < p.jailCards; i++) returnJailCard(state);
+  } else {
+    for (const prop of Object.values(state.properties)) {
+      if (prop.ownerId !== p.id) continue;
+      if (creditor) prop.ownerId = creditor.id;
+      else {
+        prop.ownerId = null;
+        prop.mortgaged = false;
+      }
+    }
+    if (debt.splitAmong?.length) {
+      payCreditors(state, debt, p.cash);
+      for (let i = 0; i < p.jailCards; i++) returnJailCard(state);
+    } else if (creditor) {
+      creditor.cash += p.cash;
+      creditor.jailCards += p.jailCards;
+    } else {
+      for (let i = 0; i < p.jailCards; i++) returnJailCard(state);
+    }
+    p.cash = 0;
+  }
+  p.jailCards = 0;
+  p.bankrupt = true;
+  p.inJail = false;
+  state.capitulations = state.capitulations.filter((c) => c.holderId !== p.id && c.grantorId !== p.id);
+  if (state.trade && (state.trade.fromId === p.id || state.trade.toId === p.id)) state.trade = null;
+  // Alacaklısı iflas eden oyuncunun diğer borçları da düşer
+  state.debts = state.debts.filter((d) => d !== debt && d.creditorId !== p.id);
+  log(state, `${p.name} iflas etti.`);
+
+  if (checkWinner(state)) return null;
+  if (p.id === state.currentPlayerId) {
+    state.pendingMove = null;
+    state.extraRoll = false;
+    state.debts = [];
+    nextTurn(state);
+  } else if (state.debts.length === 0) {
+    debtCleared(state, p);
+  }
+  return null;
+}
+
+function endTurn(state: GameState, playerId: string): string | null {
+  const err = requireTurn(state, playerId, 'end-turn');
+  if (err) return err;
+  nextTurn(state);
+  return null;
+}
+
+
+// ------------------------------------------------------- takas ve kapitülasyon
+
+function scopeCovers(scope: CapScope, sqId: number): boolean {
+  const sq = BOARD[sqId]!;
+  switch (scope.type) {
+    case 'all':
+      return true;
+    case 'square':
+      return scope.squareId === sqId;
+    case 'group':
+      return sq.kind === 'property' && sq.group === scope.group;
+  }
+}
+
+/** Kiracının elindeki en yüksek indirimi uygular, bir geçiş hakkı harcar. */
+function applyCapitulation(state: GameState, tenant: Player, owner: Player, sqId: number, rent: number): number {
+  if (rent <= 0) return rent;
+  let best: Capitulation | null = null;
+  for (const c of state.capitulations) {
+    if (c.holderId !== tenant.id || c.grantorId !== owner.id) continue;
+    if (!scopeCovers(c.scope, sqId)) continue;
+    if (!best || c.discountPct > best.discountPct) best = c;
+  }
+  if (!best) return rent;
+  const discounted = Math.round((rent * (100 - best.discountPct)) / 100);
+  if (best.usesLeft !== null) {
+    best.usesLeft -= 1;
+    if (best.usesLeft <= 0) state.capitulations = state.capitulations.filter((c) => c.id !== best!.id);
+  }
+  log(state, `Kapitülasyon: %${best.discountPct} indirim, kira ${rent} → ${discounted}.`);
+  return discounted;
+}
+
+const debtOf = (state: GameState, playerId: string) => state.debts.find((d) => d.debtorId === playerId);
+
+/** Borç açar ve faza geçer. Borçlu olmayanların bekleyen teklifi düşer. */
+function openDebt(state: GameState, debt: GameState['debts'][number]) {
+  state.debts.push(debt);
+  state.phase = 'debt';
+  const t = state.trade;
+  if (t && !debtOf(state, t.fromId)) {
+    state.trade = null;
+    log(state, 'Borç başladığı için bekleyen takas iptal edildi.');
+  }
+  const p = player(state, debt.debtorId);
+  log(state, `${p.name} ${debt.amount} ödemek zorunda${p.cash < debt.amount ? ' ama parası yetmiyor' : ''} (${debt.reason}).`);
+}
+
+const emptyBundle = (b: TradeBundle) =>
+  b.cash === 0 && b.squares.length === 0 && b.jailCards === 0 && b.grants.length === 0;
+
+const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
+
+/** Bir tarafın verdikleri geçerli mi? Hata mesajı ya da null. */
+function checkBundle(state: GameState, giver: Player, b: TradeBundle): string | null {
+  if (!isInt(b.cash) || b.cash < 0) return 'Geçersiz para miktarı';
+  if (b.cash > giver.cash) return `${giver.name} bu kadar paraya sahip değil`;
+  if (!isInt(b.jailCards) || b.jailCards < 0 || b.jailCards > giver.jailCards) {
+    return `${giver.name} bu kadar Hapisten Çık kartına sahip değil`;
+  }
+  if (new Set(b.squares).size !== b.squares.length) return 'Aynı arsa iki kez eklenmiş';
+  for (const id of b.squares) {
+    const prop = state.properties[id];
+    if (!prop || prop.ownerId !== giver.id) return `${BOARD[id]?.name ?? id} ${giver.name} oyuncusunun değil`;
+    const group = groupOf(id) ?? [id];
+    if (group.some((g) => (state.properties[g]?.houses ?? 0) > 0)) {
+      return `${BOARD[id]!.name} grubunda ev/otel var, önce satılmalı`;
+    }
+  }
+  if (b.grants.length > 8) return 'Çok fazla kapitülasyon';
+  for (const g of b.grants) {
+    if (!isInt(g.discountPct) || g.discountPct < 1 || g.discountPct > 100) return 'İndirim %1-%100 olmalı';
+    if (g.uses !== null && (!isInt(g.uses) || g.uses < 1 || g.uses > 99)) return 'Geçiş sayısı 1-99 olmalı';
+    const sc = g.scope;
+    if (sc.type === 'square') {
+      const prop = state.properties[sc.squareId];
+      if (!prop || prop.ownerId !== giver.id) return 'Kapitülasyon sadece kendi arsan için verilebilir';
+      if (b.squares.includes(sc.squareId)) return 'Devredilen arsa için kapitülasyon verilemez';
+    } else if (sc.type === 'group') {
+      const ids = GROUP_SQUARES[sc.group];
+      if (!ids) return 'Geçersiz renk grubu';
+      if (!ids.some((id) => state.properties[id]?.ownerId === giver.id && !b.squares.includes(id))) {
+        return 'Bu gruptan arsan yok';
+      }
+    } else if (sc.type !== 'all') {
+      return 'Geçersiz kapsam';
+    }
+  }
+  return null;
+}
+
+function checkTrade(state: GameState, t: NonNullable<GameState['trade']>): string | null {
+  const from = player(state, t.fromId);
+  const to = player(state, t.toId);
+  if (from.bankrupt || to.bankrupt) return 'Oyuncu iflas etmiş';
+  return checkBundle(state, from, t.give) ?? checkBundle(state, to, t.take);
+}
+
+const TRADE_PHASES: GameState['phase'][] = ['roll', 'decision', 'jail', 'end-turn', 'debt'];
+
+function tradePropose(state: GameState, a: Extract<Action, { type: 'trade-propose' }>): string | null {
+  if (!TRADE_PHASES.includes(state.phase)) return 'Şu an takas yapılamaz';
+  if (state.trade) return 'Bekleyen bir takas var';
+  if (a.playerId === a.toId) return 'Kendinle takas yapamazsın';
+  const from = player(state, a.playerId);
+  const to = player(state, a.toId);
+  if (from.bankrupt || to.bankrupt) return 'İflas etmiş oyuncuyla takas yapılamaz';
+  if (state.phase === 'debt' && !debtOf(state, a.playerId)) {
+    return 'Borç varken sadece borçlu takas teklif edebilir';
+  }
+  if (a.settlesDebt) {
+    const d = debtOf(state, a.playerId);
+    if (state.phase !== 'debt' || !d || d.creditorId !== a.toId) {
+      return 'Bu takas bir kirayı karşılayamaz';
+    }
+  }
+  if (emptyBundle(a.give) && emptyBundle(a.take)) return 'Boş takas';
+  const t = { fromId: a.playerId, toId: a.toId, give: a.give, take: a.take, settlesDebt: a.settlesDebt };
+  const err = checkTrade(state, t);
+  if (err) return err;
+  state.trade = t;
+  log(state, `${from.name}, ${to.name} oyuncusuna takas teklif etti${a.settlesDebt ? ' (kira yerine)' : ''}.`);
+  return null;
+}
+
+function transferSquare(state: GameState, sqId: number, toId: string) {
+  const prop = state.properties[sqId]!;
+  const oldOwner = prop.ownerId;
+  prop.ownerId = toId;
+  // Arsa el değiştirince o arsaya verilmiş kapitülasyonlar geçersiz olur.
+  state.capitulations = state.capitulations.filter(
+    (c) => !(c.scope.type === 'square' && c.scope.squareId === sqId && c.grantorId === oldOwner),
+  );
+}
+
+function tradeAccept(state: GameState, playerId: string): string | null {
+  const t = state.trade;
+  if (!t) return 'Bekleyen takas yok';
+  if (t.toId !== playerId) return 'Bu teklif sana değil';
+  if (!TRADE_PHASES.includes(state.phase)) return 'Şu an takas yapılamaz';
+  const err = checkTrade(state, t);
+  if (err) return err;
+  const from = player(state, t.fromId);
+  const to = player(state, t.toId);
+
+  const move = (giver: Player, taker: Player, b: TradeBundle) => {
+    giver.cash -= b.cash;
+    taker.cash += b.cash;
+    giver.jailCards -= b.jailCards;
+    taker.jailCards += b.jailCards;
+    for (const id of b.squares) transferSquare(state, id, taker.id);
+  };
+  move(from, to, t.give);
+  move(to, from, t.take);
+  const grant = (giver: Player, holder: Player, b: TradeBundle) => {
+    for (const g of b.grants) {
+      state.capitulations.push({
+        id: state.nextCapId++,
+        holderId: holder.id,
+        grantorId: giver.id,
+        scope: g.scope,
+        discountPct: g.discountPct,
+        usesLeft: g.uses,
+      });
+    }
+  };
+  grant(from, to, t.give);
+  grant(to, from, t.take);
+
+  state.trade = null;
+  log(state, `${to.name} takası kabul etti (${from.name} ↔ ${to.name}).`);
+
+  const settled = t.settlesDebt ? debtOf(state, from.id) : undefined;
+  if (settled) {
+    state.debts = state.debts.filter((d) => d !== settled);
+    log(state, `${from.name} borcunu takasla kapattı (${settled.amount}).`);
+    debtCleared(state, from);
+  }
+  return null;
+}
+
+function tradeReject(state: GameState, playerId: string, how: 'reject' | 'cancel'): string | null {
+  const t = state.trade;
+  if (!t) return 'Bekleyen takas yok';
+  if (how === 'reject' && t.toId !== playerId) return 'Bu teklif sana değil';
+  if (how === 'cancel' && t.fromId !== playerId) return 'Bu teklif senin değil';
+  state.trade = null;
+  const who = player(state, playerId).name;
+  log(state, how === 'reject' ? `${who} takas teklifini reddetti.` : `${who} takas teklifini geri çekti.`);
+  return null;
+}

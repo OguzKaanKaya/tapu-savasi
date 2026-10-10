@@ -1,0 +1,45 @@
+import { useState } from 'react';
+import { ActionBar } from '../components/ActionBar';
+import { Board } from '../components/Board';
+import { Chat } from '../components/Chat';
+import { Log } from '../components/Log';
+import { PlayersPanel } from '../components/PlayersPanel';
+import { TradePanel } from '../components/TradePanel';
+import { ResignButton } from '../components/ResignButton';
+import { SquareDetail } from '../components/SquareDetail';
+import type { Connection } from '../useConnection';
+
+export function GameScreen({ conn }: { conn: Connection }) {
+  const { room, game, me } = conn;
+  const [selected, setSelected] = useState<number | null>(null);
+  if (!room || !game) return null;
+  const inGame = !!me && game.players.some((p) => p.id === me);
+
+  return (
+    <main className="screen wide">
+      <header className="bar">
+        <h1>Oda {room.code}</h1>
+        {!inGame && <span className="muted">İzleyici olarak izliyorsun</span>}
+      </header>
+      <div className="game">
+        <div className="col-main">
+          <Board game={game} me={me} selected={selected} onSelect={setSelected} />
+          {me && <ActionBar game={game} me={me} auctionEndsAt={conn.auctionEndsAt} act={conn.act} />}
+          {me && inGame && <TradePanel game={game} me={me} act={conn.act} />}
+          {me && inGame && <ResignButton game={game} me={me} act={conn.act} />}
+          {game.phase === 'finished' && room.hostId === me && (
+            <button type="button" onClick={() => conn.startGame(game.settings.autoAuction)}>
+              Yeni oyun başlat
+            </button>
+          )}
+        </div>
+        <div className="col-side">
+          <SquareDetail game={game} me={inGame ? me : null} squareId={selected} act={conn.act} />
+          <PlayersPanel game={game} me={me} />
+          <Log game={game} />
+          <Chat messages={room.chat} onSend={conn.sendChat} height={160} />
+        </div>
+      </div>
+    </main>
+  );
+}

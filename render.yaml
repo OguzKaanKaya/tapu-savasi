@@ -1,0 +1,9 @@
+# Render "Blueprint": repo'yu bağlayınca otomatik kurulur. ÜCRETSİZ plan.
+# Not: ücretsiz planda disk kalıcı değildir; sunucu uyuyunca/yeniden başlayınca açık oyunlar silinir.
+# Kalıcı kayıt istersen render-paid.yaml içeriğini render.yaml olarak kullan.
+services:
+  - type: web
+    name: monopoly
+    runtime: docker
+    plan: free
+    healthCheckPath: /health

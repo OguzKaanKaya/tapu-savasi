@@ -1,0 +1,58 @@
+# Monopoly (web)
+
+Arkadaşlarınla telefon ve bilgisayardan linkle oynayacağın Türkiye illeri temalı Monopoly. Plan dokümanındaki mimariyi izler: sunucu otoriterdir, kural motoru `shared` paketindeki saf fonksiyonlardır.
+
+## Durum
+
+- Aşama 0 (iskelet): tamam. Oda kur, linkle katıl, sohbet, yenileyince aynı oyuncu olarak geri dönme.
+- Oyun komutları sunucuya bağlı: oda sahibi oyunu başlatır, zarı sunucu atar, açık artırma geri sayımı sunucuda işler.
+- Tahta arayüzü: 11x11 tahta, piyonlar, ev/otel, ipotek durumu, arsa detayı ve yönetimi, telefon ve bilgisayar düzeni.
+- Aşama 1 (kural çekirdeği): tamam, testli. Sıra belirleme, zar, hareket, çift ve üçüncü çift, hapis, satın alma, açık artırma (ayar), kira, istasyon ve şirket, vergi, ev/otel (dengeli, arsa başına tur başına 1 ev), ipotek, borç ve iflas.
+- Şans/Kasa kartları: tamam (klasik 16+16, bizim tahtaya uyarlı, desteler sunucuda gizli).
+- Takas ve kapitülasyon: tamam (para, arsa, Hapisten Çık kartı, kapitülasyon; kira her zaman borç olarak açılır, parası yetse bile kira yerine takas teklif edilebilir).
+- Kendi arsanı açık artırmaya çıkarma: tamam (arsa detayından, kendi turunda).
+- İflas: oyuncu isteyince çalışır (ödenebiliyorsa borç ödenir + arsalar sahipsiz, ödenemiyorsa her şey alacaklıya). Doğum günü kartı çoklu borç açar.
+- Gönüllü iflas: borç yokken de her an (açık artırma hariç), uyarılı, her şey bankaya.
+- Kalıcı kayıt: tamam (odalar `DATA_DIR` klasörüne kaydedilir). Yayına alma: `DEPLOY.md`.
+- Henüz yok: kopan oyuncu için otomatik iflas/atma.
+
+## Çalıştırma
+
+```bash
+npm install
+npm run dev:server   # http://localhost:3000
+npm run dev:client   # http://localhost:5173 (telefondan aynı Wi-Fi'da bilgisayarın IP'siyle aç)
+```
+
+Tek servis olarak çalıştırmak için:
+
+```bash
+npm run build && npm start   # sunucu, derlenmiş istemciyi de sunar
+```
+
+## Komutlar
+
+| Komut | Ne yapar |
+| --- | --- |
+| `npm test` | Kural motoru testleri, rastgele simülasyon, sunucu entegrasyon testi |
+| `npm run typecheck` | Üç paketin tip kontrolü |
+| `npm run sim -- 100` | 100 bot oyunu simüle eder |
+
+## Yapı
+
+```text
+packages/shared   kural motoru (types, board, rules/engine, rules/rent) + testler + simülasyon
+packages/server   Express + Socket.IO (oda, sohbet, oyun komutları, açık artırma zamanlayıcısı)
+packages/client   React + Vite (ana ekran, lobi, tahta, hamle paneli)
+```
+
+## Arsa adlarını değiştirmek
+
+Tüm kare adları ve fiyatlar `packages/shared/src/board.ts` içindeki `BOARD` listesindedir. Sadece `name` alanlarını değiştirmen yeterli; arayüz ve kural motoru otomatik güncellenir. Fiyat ve kira değerlerini değiştirirsen `npm test` ile kontrol et.
+
+## Notlar
+
+- Motor zarı parametre olarak alır, bu yüzden testler deterministiktir. Gerçek oyunda zarı sunucu atar (`crypto.randomInt`); istemci zar gönderemez.
+- Oyuncu kimliği tarayıcıdaki token'dan türetilir, soket kimliğinden değil.
+- İflas eden oyuncunun ev/otelleri iade edilmeden bankaya döner (kural dokümanında belirtilmemişti, değiştirmek kolay: `declareBankruptcy`).
+- Arsa adları Türkiye illeridir, fiyat yapısı klasik Monopoly'dir.
