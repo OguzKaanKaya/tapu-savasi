@@ -8,7 +8,7 @@ import { PlayersPanel } from '../components/PlayersPanel';
 import { ResignButton } from '../components/ResignButton';
 import { SideTabs } from '../components/SideTabs';
 import { SquareDetail } from '../components/SquareDetail';
-import { TradePanel } from '../components/TradePanel';
+import { TradePanel, TradeView } from '../components/TradePanel';
 import { copyInvite } from '../invite';
 import { isMuted, setMuted } from '../sound';
 import { money } from '../theme';
@@ -21,6 +21,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [muted, setMutedState] = useState(isMuted);
   const [copied, setCopied] = useState(false);
+  const [viewTrade, setViewTrade] = useState<number | null>(null);
   const wide = useWide();
   useGameEffects(game, me);
   if (!room || !game) return null;
@@ -80,6 +81,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
       {selected !== null && (
         <SquareDetail game={game} me={inGame ? me : null} squareId={selected} act={conn.act} onClose={() => setSelected(null)} />
       )}
+      {viewTrade !== null && <TradeView game={game} id={viewTrade} onClose={() => setViewTrade(null)} />}
       {game.phase === 'auction' && game.auction && (
         <AuctionModal game={game} me={inGame ? me : null} auctionEndsAt={conn.auctionEndsAt} act={conn.act} />
       )}
@@ -104,7 +106,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
       <main className="gamepage">
         <aside className="col-left">
           {share}
-          <SideTabs game={game} chat={room.chat} onSend={conn.sendChat} />
+          <SideTabs game={game} chat={room.chat} onSend={conn.sendChat} onOpenTrade={setViewTrade} />
         </aside>
         <div className="col-board">
           <Board
@@ -112,6 +114,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
             me={me}
             selected={selected}
             onSelect={setSelected}
+            onOpenTrade={setViewTrade}
             stage={
               <>
                 {action}
@@ -128,13 +131,13 @@ export function GameScreen({ conn }: { conn: Connection }) {
 
   return (
     <main className="gamepage narrow">
-      <Board game={game} me={me} selected={selected} onSelect={setSelected} />
+      <Board game={game} me={me} selected={selected} onSelect={setSelected} onOpenTrade={setViewTrade} />
       <div className="stage-narrow">
         {action}
         {newGame}
       </div>
       {right}
-      <SideTabs game={game} chat={room.chat} onSend={conn.sendChat} />
+      <SideTabs game={game} chat={room.chat} onSend={conn.sendChat} onOpenTrade={setViewTrade} />
       {share}
       {overlays}
     </main>

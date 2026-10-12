@@ -1,6 +1,8 @@
 import { BOARD, type GameState, type Player, type Square } from '@monopoly/shared';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GROUP_COLORS, money } from '../theme';
+import { Buildings } from './Buildings';
+import { LogLine } from './LogLine';
 
 /** Kare numarasından ızgara konumu (satır, sütun; 1 tabanlı). 0 sağ altta, saat yönünde ilerler. */
 function gridPos(i: number): { row: number; col: number } {
@@ -42,6 +44,8 @@ interface Props {
   onSelect: (id: number) => void;
   /** Tahtanın ortasında gösterilecek hamle paneli (geniş ekranda). */
   stage?: ReactNode;
+  /** Günlükteki takasa tıklanınca */
+  onOpenTrade?: (id: number) => void;
 }
 
 const STEP_MS = 140;
@@ -97,7 +101,7 @@ function useAnimatedPositions(players: Player[]): Record<string, number> {
   return pos;
 }
 
-export function Board({ game, me, selected, onSelect, stage }: Props) {
+export function Board({ game, me, selected, onSelect, stage, onOpenTrade }: Props) {
   const shown = useAnimatedPositions(game.players);
   const playersBySquare = new Map<number, typeof game.players>();
   for (const p of game.players) {
@@ -137,9 +141,7 @@ export function Board({ game, me, selected, onSelect, stage }: Props) {
             <span className="face">
             {sq.kind === 'property' && (
               <span className="band" style={{ background: GROUP_COLORS[sq.group] }}>
-                {prop && prop.houses > 0 && prop.houses < 5 &&
-                  Array.from({ length: prop.houses }, (_, i) => <i key={i} className="house" />)}
-                {prop && prop.houses === 5 && <i className="hotel" />}
+                {prop && <Buildings houses={prop.houses} />}
               </span>
             )}
             {text.short && <span className="sq-short">{text.short}</span>}
@@ -170,13 +172,13 @@ export function Board({ game, me, selected, onSelect, stage }: Props) {
         );
       })}
       <div className="center">
-        <Dice game={game} stage={stage} />
+        <Dice game={game} stage={stage} onOpenTrade={onOpenTrade} />
       </div>
     </div>
   );
 }
 
-function Dice({ game, stage }: { game: GameState; stage?: ReactNode }) {
+function Dice({ game, stage, onOpenTrade }: { game: GameState; stage?: ReactNode; onOpenTrade?: (id: number) => void }) {
   // Tur geçince motor zarı temizler; son atılan zar ortada görünmeye devam etsin
   const lastDice = useRef<[number, number] | null>(game.dice);
   if (game.dice) lastDice.current = game.dice;
@@ -201,7 +203,9 @@ function Dice({ game, stage }: { game: GameState; stage?: ReactNode }) {
       {stage && <div className="stage">{stage}</div>}
       <ul className="mini-log">
         {recent.map((l, i) => (
-          <li key={`${game.version}-${i}`}>{l}</li>
+          <li key={`${game.version}-${i}`}>
+            <LogLine text={l} onOpenTrade={onOpenTrade} />
+          </li>
         ))}
       </ul>
     </div>

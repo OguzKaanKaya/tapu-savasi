@@ -256,7 +256,7 @@ export function createApp(options: AppOptions = {}): {
       const room = rooms.get(session.code);
       if (!room?.game) return ack?.({ ok: false, error: 'Oyun başlamadı' });
 
-      const result = applyAction(room.game, toEngineAction(parsed.data, session.playerId));
+      const result = applyAction(room.game, toEngineAction(parsed.data, session.playerId, { doublesCount: room.game.doublesCount }));
       if (!result.ok) return ack?.({ ok: false, error: result.error });
       room.game = result.state;
       syncAuctionTimer(room);

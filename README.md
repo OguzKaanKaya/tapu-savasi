@@ -16,6 +16,9 @@ Arkadaşlarınla telefon ve bilgisayardan linkle oynayacağın Türkiye illeri t
 - Kalıcı kayıt: tamam (odalar `DATA_DIR` klasörüne kaydedilir). Yayına alma: `DEPLOY.md`.
 - Ana menüye dön (geri tuşu dahil), davet linki, son odaya dön.
 - Arayüz: koyu tema, masaüstünde üç sütun (solda paylaşım + sohbet/günlük sekmeleri, ortada tahta ve hamle paneli, sağda oyuncular, takaslar, mülklerim), telefonda alt alta.
+- Ev kuralı zar: bir çiftten sonra çift gelme olasılığı %20, iki çiftten sonra %30 (sunucu atar, `rollFor`).
+- Günlük: borçlarda kime ödendiği yazar; takas satırları tıklanınca takasın ayrıntısı açılır.
+- Takas penceresi: renkli arsa kartları, kapitülasyon seçicisi, özet. Evler/otel tahtada simgeyle gösterilir.
 - Cila: piyonlar kare kare yürür, zar animasyonu, sesler (kapatılabilir), sıra sana gelince titreşim, kazanan ekranı ve sıralama, lobide oyun ayarları (başlangıç parası, maaş, hapis cezası, açık artırma süresi). Üst sıradaki arsa adları düz okunur.
 - Kopan oyuncu: sırası gelince 60 sn geri sayım (DISCONNECT_SECONDS), süre bitince sıra geçer. Oda sahibi oyuncu atabilir (oyunda iflas kuralıyla elenir).
 

@@ -5,7 +5,17 @@ import { Chat } from './Chat';
 import { Log } from './Log';
 
 /** Sohbet ve oyun günlüğü aynı panelde, sekmeli. */
-export function SideTabs({ game, chat, onSend }: { game: GameState; chat: ChatMessage[]; onSend: (t: string) => void }) {
+export function SideTabs({
+  game,
+  chat,
+  onSend,
+  onOpenTrade,
+}: {
+  game: GameState;
+  chat: ChatMessage[];
+  onSend: (t: string) => void;
+  onOpenTrade?: (id: number) => void;
+}) {
   const [tab, setTab] = useState<'chat' | 'log'>('chat');
   const [seen, setSeen] = useState(chat.length);
   const unread = tab === 'chat' ? 0 : chat.length - seen;
@@ -37,7 +47,7 @@ export function SideTabs({ game, chat, onSend }: { game: GameState; chat: ChatMe
           Oyun günlüğü
         </button>
       </div>
-      {tab === 'chat' ? <Chat messages={chat} onSend={onSend} /> : <Log game={game} />}
+      {tab === 'chat' ? <Chat messages={chat} onSend={onSend} /> : <Log game={game} onOpenTrade={onOpenTrade} />}
     </section>
   );
 }

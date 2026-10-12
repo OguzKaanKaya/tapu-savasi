@@ -64,6 +64,8 @@ export interface TradeBundle {
 }
 
 export interface Trade {
+  /** Takas geçmişindeki kaydın numarası */
+  id?: number;
   fromId: string;
   toId: string;
   /** Teklifi yapanın verdikleri */
@@ -72,6 +74,11 @@ export interface Trade {
   take: TradeBundle;
   /** Borç fazında: kabul edilirse kiranın ödenmiş sayılması için teklif. */
   settlesDebt: boolean;
+}
+
+export interface TradeRecord extends Trade {
+  id: number;
+  status: 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'void';
 }
 
 export interface Player {
@@ -151,6 +158,9 @@ export interface GameState {
   trade: Trade | null;
   capitulations: Capitulation[];
   nextCapId: number;
+  /** Teklif edilen takasların kaydı (günlükten tıklanınca gösterilir). */
+  tradeHistory?: TradeRecord[];
+  nextTradeId?: number;
   /** Her zar atışında artar (arayüz zar animasyonu için). */
   rollSeq: number;
   /** Elenme sırası (ilk elenen başta). */

@@ -68,11 +68,32 @@ export type ClientAction = z.infer<typeof clientActionSchema>;
 
 const rollDie = () => randomInt(1, 7);
 
+/** Üst üste çift sayısına göre bir sonraki atışın çift gelme olasılığı (ev kuralı). */
+export const DOUBLE_CHANCE: Record<number, number> = { 1: 0.2, 2: 0.3 };
+
+/**
+ * Zar atar. İlk atış adil zardır; bir çiftten sonra çift gelme olasılığı %20,
+ * iki çiftten sonra %30 olur. Çift gelmezse çift olmayan 30 sonuçtan biri eşit olasılıkla seçilir.
+ */
+export function rollFor(doublesCount: number): [number, number] {
+  const p = DOUBLE_CHANCE[doublesCount];
+  if (p === undefined) return [rollDie(), rollDie()];
+  if (randomInt(0, 1_000_000) < p * 1_000_000) {
+    const d = rollDie();
+    return [d, d];
+  }
+  const a = rollDie();
+  let b = randomInt(1, 6);
+  if (b >= a) b += 1;
+  return [a, b];
+}
+
 /** İstemci komutunu motor komutuna çevirir: oyuncu kimliği oturumdan, zar sunucudan gelir. */
-export function toEngineAction(a: ClientAction, playerId: string): Action {
+export function toEngineAction(a: ClientAction, playerId: string, ctx: { doublesCount?: number } = {}): Action {
   switch (a.type) {
-    case 'start-roll':
     case 'roll':
+      return { type: 'roll', playerId, dice: rollFor(ctx.doublesCount ?? 0) };
+    case 'start-roll':
     case 'jail-roll':
       return { type: a.type, playerId, dice: [rollDie(), rollDie()] };
     case 'bid':

@@ -10,7 +10,7 @@ import {
 import { useEffect, useState } from 'react';
 import { check, type ClientAction } from '../legal';
 import { grantSentence, scopePlace, usesText } from '../capText';
-import { GROUP_NAMES, money } from '../theme';
+import { GROUP_COLORS, GROUP_NAMES, groupLabel, money, squareColor } from '../theme';
 
 interface Props {
   game: GameState;
@@ -20,22 +20,87 @@ interface Props {
 
 const emptyBundle = (): TradeBundle => ({ cash: 0, squares: [], jailCards: 0, grants: [] });
 
-function BundleText({ b, giver, receiver }: { b: TradeBundle; giver: string; receiver: string }) {
-  const parts: string[] = [];
-  if (b.cash) parts.push(`${money(b.cash)} para`);
-  for (const id of b.squares) parts.push(BOARD[id]!.name);
-  if (b.jailCards) parts.push(`${b.jailCards} Hapisten Çık kartı`);
-  const caps = b.grants.map((g) => grantSentence(g.scope, giver, receiver, g.discountPct, g.uses));
-  if (!parts.length && !caps.length) return <>hiçbir şey</>;
+/** Takasın bir tarafının içeriği: renkli arsa çipleri, para, kart ve kapitülasyon cümleleri. */
+export function BundleView({ b, giver, receiver }: { b: TradeBundle; giver: string; receiver: string }) {
+  const empty = !b.cash && !b.squares.length && !b.jailCards && !b.grants.length;
+  if (empty) return <span className="muted small">hiçbir şey</span>;
   return (
-    <>
-      {parts.join(', ')}
-      {caps.map((c, i) => (
+    <span className="bundle">
+      {b.cash > 0 && <span className="chip cash-chip">{money(b.cash)} para</span>}
+      {b.squares.map((id) => (
+        <PropChip key={id} squareId={id} />
+      ))}
+      {b.jailCards > 0 && <span className="chip">{b.jailCards} Hapisten Çık kartı</span>}
+      {b.grants.map((g, i) => (
         <span key={i} className="cap-line">
-          Kapitülasyon: {c}
+          Kapitülasyon: {grantSentence(g.scope, giver, receiver, g.discountPct, g.uses)}
         </span>
       ))}
-    </>
+    </span>
+  );
+}
+
+/** Arsa adı + renk grubu şeridi (herkes rengi ezbere bilmez). */
+export function PropChip({ squareId, game }: { squareId: number; game?: GameState }) {
+  const sq = BOARD[squareId]!;
+  const prop = game?.properties[squareId];
+  return (
+    <span className="chip prop-chip" style={{ ['--pc' as string]: squareColor(squareId) }} title={groupLabel(squareId)}>
+      <i className="swatch" />
+      {sq.name}
+      {prop?.mortgaged && <small className="chip-note">ipotekli</small>}
+    </span>
+  );
+}
+
+const STATUS_TEXT = { pending: 'Bekliyor', accepted: 'Kabul edildi', rejected: 'Reddedildi', cancelled: 'Geri çekildi', void: 'İptal oldu' } as const;
+
+/** Günlükten tıklanan takasın ayrıntısı. */
+export function TradeView({ game, id, onClose }: { game: GameState; id: number; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const rec = game.tradeHistory?.find((r) => r.id === id);
+  const p = (pid: string) => game.players.find((x) => x.id === pid);
+  return (
+    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="panel trade-view" role="dialog" aria-label="Takas">
+        <div className="panel-head">
+          <h2 className="panel-title left">Takas #{id}</h2>
+          <button type="button" className="icon-btn" aria-label="Kapat" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        {!rec ? (
+          <p className="empty">Bu takasın kaydı artık yok.</p>
+        ) : (
+          <>
+            <span className={`status status-${rec.status}`}>
+              {STATUS_TEXT[rec.status]}
+              {rec.settlesDebt && ' · kira yerine'}
+            </span>
+            <div className="tv-sides">
+              {[
+                { who: rec.fromId, other: rec.toId, b: rec.give },
+                { who: rec.toId, other: rec.fromId, b: rec.take },
+              ].map((x) => (
+                <div key={x.who} className="tv-side">
+                  <div className="tv-head">
+                    <i className="avatar" style={{ background: p(x.who)?.color }}>
+                      {(p(x.who)?.name ?? '?').slice(0, 1).toLocaleUpperCase('tr')}
+                    </i>
+                    <b>{p(x.who)?.name}</b> verir
+                  </div>
+                  <BundleView b={x.b} giver={p(x.who)?.name ?? '?'} receiver={p(x.other)?.name ?? '?'} />
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -66,10 +131,10 @@ export function TradePanel({ game, me, act }: Props) {
             {t.settlesDebt && ' (kira yerine)'}
           </h3>
           <p>
-            <b>{name(t.fromId)}</b> verir: <BundleText b={t.give} giver={name(t.fromId)} receiver={name(t.toId)} />
+            <b>{name(t.fromId)}</b> verir: <BundleView b={t.give} giver={name(t.fromId)} receiver={name(t.toId)} />
           </p>
           <p>
-            <b>{name(t.toId)}</b> verir: <BundleText b={t.take} giver={name(t.toId)} receiver={name(t.fromId)} />
+            <b>{name(t.toId)}</b> verir: <BundleView b={t.take} giver={name(t.toId)} receiver={name(t.fromId)} />
           </p>
           {t.toId === me && (
             <div className="row">
@@ -156,51 +221,68 @@ function Composer({ game, me, act, onClose }: Props & { onClose: () => void }) {
   const [give, setGive] = useState<TradeBundle>(emptyBundle());
   const [take, setTake] = useState<TradeBundle>(emptyBundle());
   const [settles, setSettles] = useState(!!debt?.creditorId);
+  const meP = game.players.find((p) => p.id === me)!;
+  const them = game.players.find((p) => p.id === toId);
 
   const action: ClientAction = { type: 'trade-propose', toId, give, take, settlesDebt: settles && toId === debt?.creditorId };
   const c = check(game, me, action);
 
   return (
     <section className="panel composer" role="dialog" aria-label="Takas teklifi">
-      <div className="row">
-        <h2 style={{ margin: 0 }}>Takas teklifi</h2>
-        <button type="button" className="secondary" onClick={onClose}>
-          Kapat
+      <div className="panel-head">
+        <h2 className="panel-title left">Takas teklifi</h2>
+        <button type="button" className="icon-btn" aria-label="Kapat" onClick={onClose}>
+          ×
         </button>
       </div>
-      <label className="field">
-        Kiminle?
-        <select
-          value={toId}
-          onChange={(e) => {
-            setToId(e.target.value);
-            setTake(emptyBundle());
-          }}
-        >
+
+      <div className="partner-pick">
+        <span className="muted small">Kiminle?</span>
+        <div className="pills">
           {others.map((p) => (
-            <option key={p.id} value={p.id}>
+            <button
+              key={p.id}
+              type="button"
+              className={p.id === toId ? 'pill active' : 'pill'}
+              onClick={() => {
+                setToId(p.id);
+                setTake(emptyBundle());
+              }}
+            >
+              <i className="avatar sm" style={{ background: p.color }}>
+                {p.name.slice(0, 1).toLocaleUpperCase('tr')}
+              </i>
               {p.name}
-            </option>
+              <small>{money(p.cash)}</small>
+            </button>
           ))}
-        </select>
-      </label>
+        </div>
+      </div>
+
       {debt?.creditorId === toId && (
-        <label className="check">
+        <label className="check settle">
           <input type="checkbox" checked={settles} onChange={(e) => setSettles(e.target.checked)} />
-          <span>Bu takas kirayı karşılasın (kabul edilirse borç kapanır)</span>
+          <span>Bu takas {money(debt.amount)} kirayı karşılasın (kabul edilirse borç kapanır)</span>
         </label>
       )}
+
       <div className="sides">
         <Side title="Sen verirsin" game={game} giverId={me} receiverId={toId} bundle={give} onChange={setGive} />
-        <Side
-          title={`${others.find((p) => p.id === toId)?.name ?? ''} verir`}
-          game={game}
-          giverId={toId}
-          receiverId={me}
-          bundle={take}
-          onChange={setTake}
-        />
+        {them && <Side title={`${them.name} verir`} game={game} giverId={toId} receiverId={me} bundle={take} onChange={setTake} />}
       </div>
+
+      <div className="trade-summary">
+        <div>
+          <small className="muted">Sen verirsin</small>
+          <BundleView b={give} giver={meP.name} receiver={them?.name ?? '?'} />
+        </div>
+        <span className="swap-arrow" aria-hidden="true">⇄</span>
+        <div>
+          <small className="muted">Sen alırsın</small>
+          <BundleView b={take} giver={them?.name ?? '?'} receiver={meP.name} />
+        </div>
+      </div>
+
       <button
         type="button"
         disabled={!c.ok || !toId}
@@ -212,7 +294,7 @@ function Composer({ game, me, act, onClose }: Props & { onClose: () => void }) {
       >
         Teklifi gönder
       </button>
-      {!c.ok && <p className="muted small">{c.reason}</p>}
+      {!c.ok && <p className="muted small center-text">{c.reason}</p>}
     </section>
   );
 }
@@ -235,138 +317,217 @@ function Side({
   const giver = game.players.find((p) => p.id === giverId);
   const giverName = giver?.name ?? '?';
   const receiverName = game.players.find((p) => p.id === receiverId)?.name ?? '?';
-  const owned = Object.values(game.properties).filter((p) => p.ownerId === giverId);
+  const owned = Object.values(game.properties)
+    .filter((p) => p.ownerId === giverId)
+    .sort((a, b) => a.squareId - b.squareId);
   const hasBuildings = (id: number) => {
     const sq = BOARD[id]!;
     const ids = sq.kind === 'property' ? GROUP_SQUARES[sq.group] : [id];
     return ids.some((x) => (game.properties[x]?.houses ?? 0) > 0);
   };
-  const [scope, setScope] = useState('all');
-  const [pct, setPct] = useState('50');
-  const [uses, setUses] = useState('1');
+  const [building, setBuilding] = useState(false);
+  const [scope, setScope] = useState<CapScope>({ type: 'all' });
+  const [pct, setPct] = useState(50);
+  const [uses, setUses] = useState<number | null>(1);
+  const cash = giver?.cash ?? 0;
+  const setCash = (n: number) => onChange({ ...bundle, cash: Math.max(0, Math.min(cash, Math.floor(n) || 0)) });
 
   const groupsOwned = (Object.keys(GROUP_SQUARES) as ColorGroup[]).filter((g) =>
     GROUP_SQUARES[g].some((id) => game.properties[id]?.ownerId === giverId),
   );
-
-  const addGrant = () => {
-    const sc: CapScope = scope === 'all' ? { type: 'all' } : scope.startsWith('g:')
-      ? { type: 'group', group: scope.slice(2) as ColorGroup }
-      : { type: 'square', squareId: Number(scope.slice(2)) };
-    const g: CapGrant = {
-      scope: sc,
-      discountPct: Math.round(Number(pct)) || 0,
-      uses: uses.trim() === '' ? null : Math.round(Number(uses)) || 0,
-    };
-    onChange({ ...bundle, grants: [...bundle.grants, g] });
-  };
+  const sameScope = (a: CapScope, b: CapScope) => JSON.stringify(a) === JSON.stringify(b);
 
   return (
     <div className="side">
-      <h3>{title}</h3>
-      <label className="field">
-        Para (en fazla {money(giver?.cash ?? 0)})
-        <input
-          type="number"
-          min={0}
-          value={bundle.cash || ''}
-          placeholder="0"
-          onChange={(e) => onChange({ ...bundle, cash: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
-        />
-      </label>
-      {owned.length > 0 && (
-        <div className="field">
-          Arsalar
-          <ul className="picklist">
-            {owned.map((p) => {
-              const sq = BOARD[p.squareId]!;
-              const blocked = hasBuildings(p.squareId);
-              return (
-                <li key={p.squareId}>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      disabled={blocked}
-                      checked={bundle.squares.includes(p.squareId)}
-                      onChange={(e) =>
-                        onChange({
-                          ...bundle,
-                          squares: e.target.checked
-                            ? [...bundle.squares, p.squareId]
-                            : bundle.squares.filter((x) => x !== p.squareId),
-                        })
-                      }
-                    />
-                    <span>
-                      {sq.name}
-                      {p.mortgaged && ' (ipotekli)'}
-                      {blocked && ' (grupta ev var)'}
-                    </span>
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-      {(giver?.jailCards ?? 0) > 0 && (
-        <label className="field">
-          Hapisten Çık kartı
+      <div className="side-head">
+        <i className="avatar sm" style={{ background: giver?.color }}>
+          {giverName.slice(0, 1).toLocaleUpperCase('tr')}
+        </i>
+        <h3>{title}</h3>
+        <span className="muted small">{money(cash)} parası var</span>
+      </div>
+
+      <div className="field">
+        <span className="field-label">Para</span>
+        <div className="cash-row">
           <input
             type="number"
             min={0}
-            max={giver!.jailCards}
-            value={bundle.jailCards || ''}
+            max={cash}
+            inputMode="numeric"
+            value={bundle.cash || ''}
             placeholder="0"
-            onChange={(e) => onChange({ ...bundle, jailCards: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+            onChange={(e) => setCash(Number(e.target.value))}
           />
-        </label>
-      )}
+          {[50, 100, 500].map((d) => (
+            <button key={d} type="button" className="chip-btn" onClick={() => setCash(bundle.cash + d)}>
+              +{d}
+            </button>
+          ))}
+          {bundle.cash > 0 && (
+            <button type="button" className="chip-btn ghost" onClick={() => setCash(0)}>
+              Sıfırla
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="field">
-        Kapitülasyon (karşı taraf bu arsalarda indirimli kira öder)
-        {bundle.grants.map((g, i) => (
-          <div key={i} className="row small">
-            <span style={{ flex: 1 }}>{grantSentence(g.scope, giverName, receiverName, g.discountPct, g.uses)}</span>
+        <span className="field-label">Arsalar</span>
+        {owned.length === 0 ? (
+          <span className="muted small">Arsası yok</span>
+        ) : (
+          <div className="tile-grid">
+            {owned.map((p) => {
+              const sq = BOARD[p.squareId]!;
+              const blocked = hasBuildings(p.squareId);
+              const on = bundle.squares.includes(p.squareId);
+              return (
+                <button
+                  key={p.squareId}
+                  type="button"
+                  className={`mini-tile${on ? ' on' : ''}`}
+                  style={{ ['--pc' as string]: squareColor(p.squareId) }}
+                  disabled={blocked}
+                  title={blocked ? 'Grupta ev/otel var, önce satılmalı' : groupLabel(p.squareId)}
+                  onClick={() =>
+                    onChange({
+                      ...bundle,
+                      squares: on ? bundle.squares.filter((x) => x !== p.squareId) : [...bundle.squares, p.squareId],
+                    })
+                  }
+                >
+                  <span className="mt-band" />
+                  <span className="mt-name">{sq.name}</span>
+                  <span className="mt-sub">
+                    {'price' in sq ? money(sq.price) : ''}
+                    {p.mortgaged && ' · ipotekli'}
+                    {blocked && ' · evli'}
+                  </span>
+                  {on && <span className="mt-check">✓</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {(giver?.jailCards ?? 0) > 0 && (
+        <div className="field">
+          <span className="field-label">Hapisten Çık kartı</span>
+          <div className="stepper">
+            <button type="button" className="chip-btn" onClick={() => onChange({ ...bundle, jailCards: Math.max(0, bundle.jailCards - 1) })}>
+              −
+            </button>
+            <b>{bundle.jailCards}</b>
             <button
               type="button"
-              className="secondary"
+              className="chip-btn"
+              onClick={() => onChange({ ...bundle, jailCards: Math.min(giver!.jailCards, bundle.jailCards + 1) })}
+            >
+              +
+            </button>
+            <span className="muted small">/ {giver!.jailCards}</span>
+          </div>
+        </div>
+      )}
+
+      <div className="field">
+        <span className="field-label">Kapitülasyon</span>
+        <span className="muted small">{receiverName}, {giverName} arsalarına gelince indirimli kira öder.</span>
+        {bundle.grants.map((g, i) => (
+          <div key={i} className="grant-card">
+            <span>{grantSentence(g.scope, giverName, receiverName, g.discountPct, g.uses)}</span>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Kaldır"
               onClick={() => onChange({ ...bundle, grants: bundle.grants.filter((_, j) => j !== i) })}
             >
-              Sil
+              ×
             </button>
           </div>
         ))}
-        <select value={scope} onChange={(e) => setScope(e.target.value)}>
-          <option value="all">Tüm arsalar</option>
-          {groupsOwned.map((g) => (
-            <option key={g} value={`g:${g}`}>
-              {GROUP_NAMES[g]} grup
-            </option>
-          ))}
-          {owned.map((p) => (
-            <option key={p.squareId} value={`s:${p.squareId}`}>
-              {BOARD[p.squareId]!.name}
-            </option>
-          ))}
-        </select>
-        <div className="row">
-          <input type="number" min={1} max={100} value={pct} onChange={(e) => setPct(e.target.value)} aria-label="İndirim yüzdesi" />
-          <span className="small">% indirim</span>
-          <input
-            type="number"
-            min={1}
-            max={99}
-            value={uses}
-            placeholder="sınırsız"
-            onChange={(e) => setUses(e.target.value)}
-            aria-label="Geçiş sayısı"
-          />
-          <span className="small">geçiş</span>
-        </div>
-        <p className="muted small" style={{ margin: 0 }}>Geçiş boşsa sınırsız olur.</p>
-        <button type="button" className="secondary" onClick={addGrant}>
-          Kapitülasyon ekle
-        </button>
+        {!building ? (
+          <button type="button" className="chip-btn wide" onClick={() => setBuilding(true)}>
+            + Kapitülasyon ekle
+          </button>
+        ) : (
+          <div className="cap-builder">
+            <small className="muted">Nerede geçerli?</small>
+            <div className="choice-row">
+              <button type="button" className={`choice${scope.type === 'all' ? ' on' : ''}`} onClick={() => setScope({ type: 'all' })}>
+                Tüm arsalar
+              </button>
+              {groupsOwned.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  className={`choice${sameScope(scope, { type: 'group', group: g }) ? ' on' : ''}`}
+                  style={{ ['--pc' as string]: GROUP_COLORS[g] }}
+                  onClick={() => setScope({ type: 'group', group: g })}
+                  title={GROUP_SQUARES[g].map((id) => BOARD[id]!.name).join(', ')}
+                >
+                  <i className="swatch" /> {GROUP_NAMES[g]} grup
+                </button>
+              ))}
+              {owned.map((p) => (
+                <button
+                  key={p.squareId}
+                  type="button"
+                  className={`choice${sameScope(scope, { type: 'square', squareId: p.squareId }) ? ' on' : ''}`}
+                  style={{ ['--pc' as string]: squareColor(p.squareId) }}
+                  onClick={() => setScope({ type: 'square', squareId: p.squareId })}
+                >
+                  <i className="swatch" /> {BOARD[p.squareId]!.name}
+                </button>
+              ))}
+            </div>
+            <small className="muted">İndirim</small>
+            <div className="choice-row">
+              {[25, 50, 75, 100].map((v) => (
+                <button key={v} type="button" className={`choice${pct === v ? ' on' : ''}`} onClick={() => setPct(v)}>
+                  %{v}
+                </button>
+              ))}
+              <input
+                className="choice-input"
+                type="number"
+                min={1}
+                max={100}
+                value={pct}
+                onChange={(e) => setPct(Math.max(1, Math.min(100, Math.round(Number(e.target.value)) || 1)))}
+                aria-label="İndirim yüzdesi"
+              />
+            </div>
+            <small className="muted">Kaç geçiş?</small>
+            <div className="choice-row">
+              {[1, 2, 3, 5].map((v) => (
+                <button key={v} type="button" className={`choice${uses === v ? ' on' : ''}`} onClick={() => setUses(v)}>
+                  {v}
+                </button>
+              ))}
+              <button type="button" className={`choice${uses === null ? ' on' : ''}`} onClick={() => setUses(null)}>
+                Sınırsız
+              </button>
+            </div>
+            <p className="cap-preview">{grantSentence(scope, giverName, receiverName, pct, uses)}</p>
+            <div className="row">
+              <button type="button" className="secondary" onClick={() => setBuilding(false)}>
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onChange({ ...bundle, grants: [...bundle.grants, { scope, discountPct: pct, uses }] });
+                  setBuilding(false);
+                }}
+              >
+                Ekle
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
