@@ -1,4 +1,5 @@
 import { BOARD, mortgageValue, ownsFullGroup, isOwnable, type GameState } from '@monopoly/shared';
+import { capFor, usesText } from '../capText';
 import { GROUP_COLORS, money } from '../theme';
 
 const KIND_COLOR = { station: '#8e9ab3', utility: '#4fb8d4' } as const;
@@ -15,7 +16,8 @@ const KIND_ICON: Partial<Record<string, string>> = {
 };
 
 /** Arsa kartı: başlık, kira tablosu ve fiyatlar (tıklayınca ve açık artırmada gösterilir). */
-export function PropertyCard({ game, squareId }: { game: GameState; squareId: number }) {
+export function PropertyCard({ game, squareId, me }: { game: GameState; squareId: number; me?: string | null }) {
+  const myCap = me ? capFor(game, me, squareId) : null;
   const sq = BOARD[squareId]!;
   const prop = game.properties[squareId];
   const owner = game.players.find((p) => p.id === prop?.ownerId);
@@ -67,6 +69,12 @@ export function PropertyCard({ game, squareId }: { game: GameState; squareId: nu
           </span>
         )}
       </div>
+      {myCap && (
+        <p className="pcard-cap">
+          Kapitülasyonun var: burada {myCap.discountPct >= 100 ? 'hiç kira ödemezsin' : `kiran %${myCap.discountPct} indirimli`} ·{' '}
+          {usesText(myCap.usesLeft, true)}
+        </p>
+      )}
       {rows.length > 0 ? (
         <table className="pcard-table">
           <thead>

@@ -58,7 +58,7 @@ export function SquareDetail({ game, me, squareId, act, onClose }: Props) {
             ×
           </button>
         )}
-        <PropertyCard game={game} squareId={squareId} />
+        <PropertyCard game={game} squareId={squareId} me={me} />
       {isOwnable(sq) && (
         <>
           {prop && prop.houses > 0 && sq.kind === 'property' && (

@@ -106,7 +106,7 @@ export function AuctionModal({ game, me, auctionEndsAt, act }: Props) {
             </ul>
           </div>
           <div className="auction-right">
-            <PropertyCard game={game} squareId={auc.squareId} />
+            <PropertyCard game={game} squareId={auc.squareId} me={me} />
           </div>
         </div>
       </section>

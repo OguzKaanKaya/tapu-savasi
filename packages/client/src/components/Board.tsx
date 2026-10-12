@@ -116,6 +116,7 @@ export function Board({ game, me, selected, onSelect, stage }: Props) {
         const text = label(sq);
         const corner = [0, 10, 20, 30].includes(sq.id);
         const owner = prop?.ownerId ? ownerColor(prop.ownerId) : undefined;
+        const ownerP = prop?.ownerId ? game.players.find((p) => p.id === prop.ownerId) : undefined;
         const side = sq.id < 10 ? 'bottom' : sq.id < 20 ? 'left' : sq.id < 30 ? 'top' : 'right';
         return (
           <button
@@ -127,10 +128,11 @@ export function Board({ game, me, selected, onSelect, stage }: Props) {
               corner ? 'corner' : `side-${side}`,
               selected === sq.id ? 'selected' : '',
               prop?.mortgaged ? 'mortgaged' : '',
+              owner ? 'owned' : '',
             ].join(' ')}
-            style={{ gridRow: row, gridColumn: col }}
+            style={{ gridRow: row, gridColumn: col, ...(owner ? { ['--own' as string]: owner } : {}) }}
             onClick={() => onSelect(sq.id)}
-            aria-label={`${sq.name}${prop?.ownerId ? ', sahibi var' : ''}`}
+            aria-label={`${sq.name}${ownerP ? `, sahibi ${ownerP.name}` : ''}`}
           >
             <span className="face">
             {sq.kind === 'property' && (
@@ -142,7 +144,13 @@ export function Board({ game, me, selected, onSelect, stage }: Props) {
             )}
             {text.short && <span className="sq-short">{text.short}</span>}
             <span className={`sq-name${Math.max(...text.name.split(' ').map((w) => w.length)) > 7 ? ' long' : ''}`}>{text.name}</span>
-            {text.sub && <span className="sq-sub">{text.sub}</span>}
+            {ownerP ? (
+              <span className="sq-sub owner-chip" title={ownerP.name}>
+                {ownerP.name.slice(0, 1).toLocaleUpperCase('tr')}
+              </span>
+            ) : (
+              text.sub && <span className="sq-sub">{text.sub}</span>
+            )}
             {prop?.mortgaged && <span className="mort">İP</span>}
             {owner && <span className="owner" style={{ background: owner }} />}
             {here.length > 0 && (

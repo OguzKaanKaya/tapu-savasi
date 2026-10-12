@@ -9,6 +9,7 @@ import {
 } from '@monopoly/shared';
 import { useEffect, useState } from 'react';
 import { check, type ClientAction } from '../legal';
+import { grantSentence, scopePlace, usesText } from '../capText';
 import { GROUP_NAMES, money } from '../theme';
 
 interface Props {
@@ -19,23 +20,23 @@ interface Props {
 
 const emptyBundle = (): TradeBundle => ({ cash: 0, squares: [], jailCards: 0, grants: [] });
 
-function scopeText(s: CapScope): string {
-  if (s.type === 'all') return 'tüm arsalar';
-  if (s.type === 'group') return `${GROUP_NAMES[s.group]} grup`;
-  return BOARD[s.squareId]!.name;
-}
-
-function grantText(g: CapGrant): string {
-  return `${scopeText(g.scope)}: %${g.discountPct} indirim, ${g.uses === null ? 'sınırsız' : `${g.uses} geçiş`}`;
-}
-
-function BundleText({ b }: { b: TradeBundle }) {
+function BundleText({ b, giver, receiver }: { b: TradeBundle; giver: string; receiver: string }) {
   const parts: string[] = [];
   if (b.cash) parts.push(`${money(b.cash)} para`);
   for (const id of b.squares) parts.push(BOARD[id]!.name);
   if (b.jailCards) parts.push(`${b.jailCards} Hapisten Çık kartı`);
-  for (const g of b.grants) parts.push(`kapitülasyon (${grantText(g)})`);
-  return <>{parts.length ? parts.join(', ') : 'hiçbir şey'}</>;
+  const caps = b.grants.map((g) => grantSentence(g.scope, giver, receiver, g.discountPct, g.uses));
+  if (!parts.length && !caps.length) return <>hiçbir şey</>;
+  return (
+    <>
+      {parts.join(', ')}
+      {caps.map((c, i) => (
+        <span key={i} className="cap-line">
+          Kapitülasyon: {c}
+        </span>
+      ))}
+    </>
+  );
 }
 
 export function TradePanel({ game, me, act }: Props) {
@@ -65,10 +66,10 @@ export function TradePanel({ game, me, act }: Props) {
             {t.settlesDebt && ' (kira yerine)'}
           </h3>
           <p>
-            <b>{name(t.fromId)}</b> verir: <BundleText b={t.give} />
+            <b>{name(t.fromId)}</b> verir: <BundleText b={t.give} giver={name(t.fromId)} receiver={name(t.toId)} />
           </p>
           <p>
-            <b>{name(t.toId)}</b> verir: <BundleText b={t.take} />
+            <b>{name(t.toId)}</b> verir: <BundleText b={t.take} giver={name(t.toId)} receiver={name(t.fromId)} />
           </p>
           {t.toId === me && (
             <div className="row">
@@ -110,21 +111,33 @@ export function TradePanel({ game, me, act }: Props) {
         <>
           <h3 className="sub-title">Kapitülasyonlar</h3>
           <ul className="caps">
-            {mine.map((c) => (
-              <li key={c.id}>
-                {c.holderId === me ? (
-                  <>
-                    <b>{name(c.grantorId)}</b> arsalarında sende:{' '}
-                  </>
-                ) : (
-                  <>
-                    <b>{name(c.holderId)}</b> sana karşı:{' '}
-                  </>
-                )}
-                {scopeText(c.scope)}, %{c.discountPct}, {c.usesLeft === null ? 'sınırsız' : `${c.usesLeft} geçiş kaldı`}
-              </li>
-            ))}
+            {mine.map((c) => {
+              const mineHeld = c.holderId === me;
+              return (
+                <li key={c.id} className={mineHeld ? 'cap held' : 'cap given'}>
+                  <span className="cap-kind">{mineHeld ? 'Senin hakkın' : 'Verdiğin hak'}</span>
+                  <span className="cap-text">
+                    {mineHeld ? (
+                      <>
+                        Sahibi <b>{name(c.grantorId)}</b> olan <b>{scopePlace(c.scope)}</b>{' '}
+                        {c.discountPct >= 100 ? 'hiç kira ödemezsin' : <>kiran <b>%{c.discountPct} indirimli</b></>}.
+                      </>
+                    ) : (
+                      <>
+                        <b>{name(c.holderId)}</b>, senin <b>{scopePlace(c.scope).replace('arsalarda', 'arsalarında')}</b>{' '}
+                        {c.discountPct >= 100 ? 'hiç kira ödemez' : <><b>%{c.discountPct} indirimli</b> kira öder</>}.
+                      </>
+                    )}
+                  </span>
+                  <span className="cap-chips">
+                    <span className="tag">%{c.discountPct}</span>
+                    <span className="tag">{usesText(c.usesLeft, true)}</span>
+                  </span>
+                </li>
+              );
+            })}
           </ul>
+          <p className="muted small">Her geçişte bir hak düşer. Arsa el değiştirirse o arsaya verilen hak biter.</p>
         </>
       )}
     </section>
@@ -178,11 +191,12 @@ function Composer({ game, me, act, onClose }: Props & { onClose: () => void }) {
         </label>
       )}
       <div className="sides">
-        <Side title="Sen verirsin" game={game} giverId={me} bundle={give} onChange={setGive} />
+        <Side title="Sen verirsin" game={game} giverId={me} receiverId={toId} bundle={give} onChange={setGive} />
         <Side
           title={`${others.find((p) => p.id === toId)?.name ?? ''} verir`}
           game={game}
           giverId={toId}
+          receiverId={me}
           bundle={take}
           onChange={setTake}
         />
@@ -207,16 +221,20 @@ function Side({
   title,
   game,
   giverId,
+  receiverId,
   bundle,
   onChange,
 }: {
   title: string;
   game: GameState;
   giverId: string;
+  receiverId: string;
   bundle: TradeBundle;
   onChange: (b: TradeBundle) => void;
 }) {
   const giver = game.players.find((p) => p.id === giverId);
+  const giverName = giver?.name ?? '?';
+  const receiverName = game.players.find((p) => p.id === receiverId)?.name ?? '?';
   const owned = Object.values(game.properties).filter((p) => p.ownerId === giverId);
   const hasBuildings = (id: number) => {
     const sq = BOARD[id]!;
@@ -305,10 +323,10 @@ function Side({
         </label>
       )}
       <div className="field">
-        Kapitülasyon (arsalarında indirim)
+        Kapitülasyon (karşı taraf bu arsalarda indirimli kira öder)
         {bundle.grants.map((g, i) => (
           <div key={i} className="row small">
-            <span style={{ flex: 1 }}>{grantText(g)}</span>
+            <span style={{ flex: 1 }}>{grantSentence(g.scope, giverName, receiverName, g.discountPct, g.uses)}</span>
             <button
               type="button"
               className="secondary"
