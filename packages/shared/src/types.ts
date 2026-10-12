@@ -162,6 +162,10 @@ export type Action =
   | { type: 'decline'; playerId: string }
   | { type: 'bid'; playerId: string; amount: number }
   | { type: 'auction-end' }
+  /** Sadece sunucu: bağlantısı kopuk oyuncunun sırasını geçirir. */
+  | { type: 'skip-turn' }
+  /** Sadece sunucu: oda sahibinin attığı oyuncuyu iflas ettirir. */
+  | { type: 'kick'; targetId: string }
   | { type: 'auction-start'; playerId: string; squareId: number; startBid?: number }
   | { type: 'jail-pay'; playerId: string }
   | { type: 'jail-card'; playerId: string }

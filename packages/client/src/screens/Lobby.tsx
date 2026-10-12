@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Chat } from '../components/Chat';
+import { KickButton } from '../components/KickButton';
 import type { Connection } from '../useConnection';
 
 export function Lobby({ conn }: { conn: Connection }) {
@@ -37,6 +38,7 @@ export function Lobby({ conn }: { conn: Connection }) {
                 {p.id === room.hostId && ' · oda sahibi'}
               </span>
               <span className="chips">{!p.connected && <em>çevrimdışı</em>}</span>
+              {isHost && p.id !== me && <KickButton name={p.name} inGame={false} onKick={() => conn.kick(p.id)} />}
             </li>
           ))}
         </ul>

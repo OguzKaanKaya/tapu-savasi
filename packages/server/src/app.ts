@@ -10,7 +10,7 @@ import { Server } from 'socket.io';
 import { z } from 'zod';
 import { clientActionSchema, toEngineAction } from './actions';
 import { Persistence } from './persistence';
-import { RoomStore, type Room } from './rooms';
+import { RoomStore, hostOf, type Room } from './rooms';
 
 const joinSchema = z.object({
   code: z.string().trim().min(1).max(12).optional(),
@@ -18,6 +18,7 @@ const joinSchema = z.object({
   token: z.string().min(8).max(100),
 });
 const chatSchema = z.object({ text: z.string().trim().min(1).max(300) });
+const kickSchema = z.object({ playerId: z.string().min(1).max(64) });
 const startSchema = z.object({ autoAuction: z.boolean() });
 
 type Ack = (r: unknown) => void;
@@ -27,8 +28,8 @@ const idFromToken = (token: string) => createHash('sha256').update(token).digest
 
 const publicRoom = (room: Room) => ({
   code: room.code,
-  hostId: room.players[0]?.id ?? null,
-  players: room.players.map((p) => ({ id: p.id, name: p.name, color: p.color, connected: p.connected })),
+  hostId: hostOf(room)?.id ?? null,
+  players: room.players.filter((p) => !p.kicked).map((p) => ({ id: p.id, name: p.name, color: p.color, connected: p.connected })),
   chat: room.chat,
 });
 
@@ -36,11 +37,14 @@ const publicRoom = (room: Room) => ({
 const publicGame = (room: Room) => ({
   state: room.game ? { ...room.game, decks: { chance: [], chest: [] } } : room.game,
   auctionEndsAt: room.auctionEndsAt,
+  turnSkipEndsAt: room.turnEndsAt,
 });
 
 export interface AppOptions {
   /** Doluysa odalar bu klasöre kaydedilir ve açılışta geri yüklenir. */
   dataDir?: string;
+  /** Sıradaki oyuncunun bağlantısı koparsa sırası kaç saniye sonra geçer (varsayılan 60). */
+  disconnectSeconds?: number;
 }
 
 export function createApp(options: AppOptions = {}): {
@@ -53,6 +57,7 @@ export function createApp(options: AppOptions = {}): {
   const httpServer = createServer(app);
   const io = new Server(httpServer, { cors: { origin: false } });
   const rooms = new RoomStore();
+  const disconnectMs = (options.disconnectSeconds ?? Number(process.env.DISCONNECT_SECONDS ?? 60)) * 1000;
   const store = options.dataDir ? new Persistence(options.dataDir) : null;
   /** Odayı hareketli işaretler ve diske yazdırır. */
   const touch = (room: Room) => {
@@ -99,10 +104,64 @@ export function createApp(options: AppOptions = {}): {
       if (r.ok) room.game = r.state;
       room.auctionTimer = null;
       syncAuctionTimer(room);
+      syncTurnTimer(room);
       touch(room);
       broadcastGame(room);
     }, ms);
     room.auctionTimer.unref?.();
+  }
+
+  /**
+   * Bağlantısı kopuk oyuncu oyunu bekletiyorsa geri sayım başlar; süre dolunca
+   * sırası geçer (sıra belirlemede otomatik zar atılır). Odada kimse bağlı değilse işlemez.
+   */
+  function syncTurnTimer(room: Room) {
+    const game = room.game;
+    const anyOnline = room.players.some((p) => p.connected && !p.kicked);
+    const offline = (id: string) => room.players.find((p) => p.id === id)?.connected === false;
+    let key: string | null = null;
+    if (game && anyOnline) {
+      if (game.phase === 'start-roll') {
+        const group = game.startGroups.find((g) => g.length > 1) ?? [];
+        if (group.some((id) => game.startRolls[id] === undefined && offline(id))) key = `start-roll:${group.join(',')}`;
+      } else if (['roll', 'jail', 'end-turn', 'decision'].includes(game.phase) && offline(game.currentPlayerId)) {
+        key = `${game.currentPlayerId}:${game.phase}`;
+      }
+    }
+    if (!key) {
+      if (room.turnTimer) clearTimeout(room.turnTimer);
+      room.turnTimer = null;
+      room.turnKey = null;
+      room.turnEndsAt = null;
+      return;
+    }
+    if (key === room.turnKey && room.turnTimer) return;
+    if (room.turnTimer) clearTimeout(room.turnTimer);
+    room.turnKey = key;
+    room.turnEndsAt = Date.now() + disconnectMs;
+    room.turnTimer = setTimeout(() => {
+      room.turnTimer = null;
+      room.turnKey = null;
+      room.turnEndsAt = null;
+      const g = room.game;
+      if (!g) return;
+      if (g.phase === 'start-roll') {
+        for (const id of g.startGroups.find((x) => x.length > 1) ?? []) {
+          if (offline(id) && room.game!.startRolls[id] === undefined) {
+            const r = applyAction(room.game!, toEngineAction({ type: 'start-roll' }, id));
+            if (r.ok) room.game = r.state;
+          }
+        }
+      } else {
+        const r = applyAction(g, { type: 'skip-turn' });
+        if (r.ok) room.game = r.state;
+      }
+      syncAuctionTimer(room);
+      syncTurnTimer(room);
+      touch(room);
+      broadcastGame(room);
+    }, disconnectMs);
+    room.turnTimer.unref?.();
   }
 
   // Açılışta kayıtlı odaları geri yükle; açık artırma sürüyorsa geri sayımı yeniden başlat.
@@ -135,7 +194,9 @@ export function createApp(options: AppOptions = {}): {
 
       session = { code: room.code, playerId };
       void socket.join(room.code);
+      socket.data.playerId = playerId;
       ack?.({ ok: true, playerId });
+      syncTurnTimer(room);
       touch(room);
       broadcastRoom(room);
       if (room.game) {
@@ -163,9 +224,9 @@ export function createApp(options: AppOptions = {}): {
       if (!parsed.success) return ack?.({ ok: false, error: 'Geçersiz ayar' });
       const room = rooms.get(session.code);
       if (!room) return ack?.({ ok: false, error: 'Oda yok' });
-      if (room.players[0]?.id !== session.playerId) return ack?.({ ok: false, error: 'Oyunu sadece oda sahibi başlatır' });
+      if (hostOf(room)?.id !== session.playerId) return ack?.({ ok: false, error: 'Oyunu sadece oda sahibi başlatır' });
       if (room.game && room.game.phase !== 'finished') return ack?.({ ok: false, error: 'Oyun zaten başladı' });
-      const here = room.players.filter((p) => p.connected);
+      const here = room.players.filter((p) => p.connected && !p.kicked);
       if (here.length < 2) return ack?.({ ok: false, error: 'En az 2 oyuncu gerekli' });
 
       room.game = createGame(
@@ -176,6 +237,7 @@ export function createApp(options: AppOptions = {}): {
         () => randomInt(0, 2 ** 30) / 2 ** 30,
       );
       syncAuctionTimer(room);
+      syncTurnTimer(room);
       touch(room);
       ack?.({ ok: true });
       broadcastGame(room);
@@ -192,9 +254,44 @@ export function createApp(options: AppOptions = {}): {
       if (!result.ok) return ack?.({ ok: false, error: result.error });
       room.game = result.state;
       syncAuctionTimer(room);
+      syncTurnTimer(room);
       touch(room);
       ack?.({ ok: true });
       broadcastGame(room);
+    });
+
+    /** Oda sahibi bir oyuncuyu atar: oyunda iflas ettirilir, odaya bir daha giremez. */
+    socket.on('room:kick', async (raw, ack?: Ack) => {
+      if (!session) return ack?.({ ok: false, error: 'Önce odaya katıl' });
+      const parsed = kickSchema.safeParse(raw);
+      if (!parsed.success) return ack?.({ ok: false, error: 'Geçersiz istek' });
+      const room = rooms.get(session.code);
+      if (!room) return ack?.({ ok: false, error: 'Oda yok' });
+      if (hostOf(room)?.id !== session.playerId) return ack?.({ ok: false, error: 'Sadece oda sahibi oyuncu atabilir' });
+      const target = room.players.find((p) => p.id === parsed.data.playerId && !p.kicked);
+      if (!target) return ack?.({ ok: false, error: 'Oyuncu bulunamadı' });
+      if (target.id === session.playerId) return ack?.({ ok: false, error: 'Kendini atamazsın' });
+
+      const inGame = room.game && room.game.phase !== 'finished' && room.game.players.some((p) => p.id === target.id && !p.bankrupt);
+      if (inGame) {
+        const r = applyAction(room.game!, { type: 'kick', targetId: target.id });
+        if (!r.ok) return ack?.({ ok: false, error: r.error });
+        room.game = r.state;
+      }
+      target.kicked = true;
+      target.connected = false;
+      for (const s of await io.in(room.code).fetchSockets()) {
+        if (s.data.playerId === target.id) {
+          s.emit('room:kicked');
+          s.disconnect(true);
+        }
+      }
+      syncAuctionTimer(room);
+      syncTurnTimer(room);
+      touch(room);
+      ack?.({ ok: true });
+      broadcastRoom(room);
+      if (room.game) broadcastGame(room);
     });
 
     socket.on('disconnect', () => {
@@ -202,6 +299,7 @@ export function createApp(options: AppOptions = {}): {
       const room = rooms.get(session.code);
       rooms.disconnect(session.code, session.playerId);
       if (!room) return;
+      syncTurnTimer(room);
       touch(room);
       broadcastRoom(room);
       if (room.game) {

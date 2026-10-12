@@ -35,7 +35,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
         </div>
         <div className="col-side">
           <SquareDetail game={game} me={inGame ? me : null} squareId={selected} act={conn.act} />
-          <PlayersPanel game={game} me={me} />
+          <PlayersPanel game={game} me={me} hostId={room.hostId} turnSkipEndsAt={conn.turnSkipEndsAt} onKick={conn.kick} />
           <Log game={game} />
           <Chat messages={room.chat} onSend={conn.sendChat} height={160} />
         </div>

@@ -63,6 +63,7 @@ export function useConnection() {
   const [room, setRoom] = useState<RoomState | null>(null);
   const [game, setGame] = useState<GameState | null>(null);
   const [auctionEndsAt, setAuctionEndsAt] = useState<number | null>(null);
+  const [turnSkipEndsAt, setTurnSkipEndsAt] = useState<number | null>(null);
   const [me, setMe] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
 
@@ -76,9 +77,10 @@ export function useConnection() {
       setRoom(r);
       writeSaved(r.code, readSaved()?.name ?? '');
     };
-    const onGame = (p: { state: GameState | null; auctionEndsAt: number | null }) => {
+    const onGame = (p: { state: GameState | null; auctionEndsAt: number | null; turnSkipEndsAt?: number | null }) => {
       setGame(p.state);
       setAuctionEndsAt(p.auctionEndsAt);
+      setTurnSkipEndsAt(p.turnSkipEndsAt ?? null);
     };
     const onChat = (m: ChatMessage) => setRoom((r) => (r ? { ...r, chat: [...r.chat, m] } : r));
     // Bağlantı koptuktan sonra aynı token ile odaya otomatik geri dön
@@ -89,18 +91,31 @@ export function useConnection() {
         if (res.ok) setMe(res.playerId);
       });
     };
+    const onKicked = () => {
+      try {
+        sessionStorage.removeItem(ROOM_KEY);
+      } catch {
+        /* önemli değil */
+      }
+      setRoom(null);
+      setGame(null);
+      setMe(null);
+      flash('Oda sahibi seni odadan attı.');
+    };
+    socket.on('room:kicked', onKicked);
     socket.on('room:state', onRoom);
     socket.on('game:state', onGame);
     socket.on('chat:message', onChat);
     socket.on('connect', onConnect);
     if (readSaved() && !socket.connected) socket.connect();
     return () => {
+      socket.off('room:kicked', onKicked);
       socket.off('room:state', onRoom);
       socket.off('game:state', onGame);
       socket.off('chat:message', onChat);
       socket.off('connect', onConnect);
     };
-  }, []);
+  }, [flash]);
 
   const join = useCallback(async (code: string | null, name: string): Promise<string | null> => {
     const res = await emitJoin(code, name);
@@ -131,12 +146,14 @@ export function useConnection() {
     room,
     game,
     auctionEndsAt,
+    turnSkipEndsAt,
     me,
     notice,
     join,
     act: (action: ClientAction) => emitAck('game:action', action),
     startGame: (autoAuction: boolean) => emitAck('game:start', { autoAuction }),
     sendChat: (text: string) => emitAck('chat:send', { text }),
+    kick: (playerId: string) => emitAck('room:kick', { playerId }),
   };
 }
 

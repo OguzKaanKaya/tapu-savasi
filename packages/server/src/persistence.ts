@@ -39,6 +39,7 @@ export class Persistence {
   flush() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    mkdirSync(this.dir, { recursive: true });
     for (const room of this.pending.values()) {
       const data: SavedRoom = {
         code: room.code,

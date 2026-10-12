@@ -1,10 +1,39 @@
 import type { GameState } from '@monopoly/shared';
+import { useEffect, useState } from 'react';
 import { money } from '../theme';
+import { KickButton } from './KickButton';
 
-export function PlayersPanel({ game, me }: { game: GameState; me: string | null }) {
+interface Props {
+  game: GameState;
+  me: string | null;
+  /** Oda sahibinin kimliği */
+  hostId: string | null;
+  turnSkipEndsAt: number | null;
+  onKick: (playerId: string) => void;
+}
+
+function useSeconds(endsAt: number | null): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!endsAt) return;
+    const t = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(t);
+  }, [endsAt]);
+  return endsAt ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : 0;
+}
+
+export function PlayersPanel({ game, me, hostId, turnSkipEndsAt, onKick }: Props) {
+  const seconds = useSeconds(turnSkipEndsAt);
+  const isHost = !!me && me === hostId;
+  const current = game.players.find((p) => p.id === game.currentPlayerId);
   return (
     <section className="card">
       <h2>Oyuncular</h2>
+      {turnSkipEndsAt && current && !current.connected && game.phase !== 'start-roll' && (
+        <p className="muted small">
+          <b>{current.name}</b> bağlantısı koptu. Dönmezse {seconds} sn sonra sıra geçecek.
+        </p>
+      )}
       <ul className="players">
         {game.players.map((p) => {
           const props = Object.values(game.properties).filter((x) => x.ownerId === p.id).length;
@@ -22,6 +51,9 @@ export function PlayersPanel({ game, me }: { game: GameState; me: string | null 
               </span>
               <span className="cash">{p.bankrupt ? '' : money(p.cash)}</span>
               <span className="muted small">{props > 0 ? `${props} arsa` : ''}</span>
+              {isHost && p.id !== me && !p.bankrupt && game.phase !== 'finished' && (
+                <KickButton name={p.name} inGame onKick={() => onKick(p.id)} />
+              )}
             </li>
           );
         })}

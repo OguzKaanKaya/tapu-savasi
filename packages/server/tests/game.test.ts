@@ -221,3 +221,59 @@ describe('kalıcı kayıt', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe('kopan oyuncu ve atma', () => {
+  async function setup() {
+    const a2 = createApp({ disconnectSeconds: 0.25 });
+    await new Promise<void>((r) => a2.httpServer.listen(0, r));
+    const u = `http://localhost:${(a2.httpServer.address() as AddressInfo).port}`;
+    const mk = async (name: string, token: string, code?: string) => {
+      const socket = connect(u, { transports: ['websocket'], forceNew: true });
+      sockets.push(socket);
+      let st: GameState | null = null;
+      let kicked = false;
+      socket.on('game:state', (p: { state: GameState }) => (st = p.state));
+      socket.on('room:kicked', () => (kicked = true));
+      const res = await emit<{ ok: boolean; playerId: string; error?: string }>(socket, 'room:join', { code, name, token });
+      return { socket, res, latest: () => st, wasKicked: () => kicked };
+    };
+    const a = await mk('Ayşe', 'token-ayse-1111');
+    const code = a2.rooms.codes()[0]!;
+    const b = await mk('Can', 'token-can--2222', code);
+    const st = await emit<{ ok: boolean }>(a.socket, 'game:start', { autoAuction: true });
+    expect(st.ok).toBe(true);
+    for (let i = 0; i < 20 && a.latest()!.phase === 'start-roll'; i++) {
+      for (const c of [a, b]) await emit(c.socket, 'game:action', { type: 'start-roll' });
+      await sleep(20);
+    }
+    await waitFor(() => a.latest()!.phase === 'roll');
+    return { a2, a, b, mk, code };
+  }
+
+  it('sıradaki oyuncunun bağlantısı kopunca süre dolunca sıra geçer', async () => {
+    const { a2, a, b } = await setup();
+    const cur = a.latest()!.currentPlayerId;
+    const curClient = cur === a.res.playerId ? a : b;
+    const other = curClient === a ? b : a;
+    curClient.socket.close();
+    await waitFor(() => other.latest()!.currentPlayerId !== cur, 3000);
+    expect(other.latest()!.currentPlayerId).toBe(other.res.playerId);
+    await a2.io.close();
+  });
+
+  it('oda sahibi oyuncuyu atar: elenir, bir daha giremez; başkası atamaz', async () => {
+    const { a2, a, b, mk, code } = await setup();
+    const bad = await emit<{ ok: boolean }>(b.socket, 'room:kick', { playerId: a.res.playerId });
+    expect(bad.ok).toBe(false);
+    const self = await emit<{ ok: boolean }>(a.socket, 'room:kick', { playerId: a.res.playerId });
+    expect(self.ok).toBe(false);
+    const ok = await emit<{ ok: boolean }>(a.socket, 'room:kick', { playerId: b.res.playerId });
+    expect(ok.ok).toBe(true);
+    await waitFor(() => a.latest()!.phase === 'finished');
+    expect(a.latest()!.winnerId).toBe(a.res.playerId);
+    await waitFor(() => b.wasKicked());
+    const again = await mk('Can', 'token-can--2222', code);
+    expect(again.res.ok).toBe(false);
+    await a2.io.close();
+  });
+});

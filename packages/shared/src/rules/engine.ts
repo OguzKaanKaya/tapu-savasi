@@ -383,6 +383,10 @@ function handle(state: GameState, a: Action): string | null {
       return decline(state, a.playerId);
     case 'bid':
       return bid(state, a.playerId, a.amount);
+    case 'skip-turn':
+      return skipTurn(state);
+    case 'kick':
+      return kick(state, a.targetId);
     case 'auction-start':
       return auctionStart(state, a.playerId, a.squareId, a.startBid);
     case 'auction-end':
@@ -557,6 +561,34 @@ function auctionEnd(state: GameState): string | null {
   if (auc.resumePhase) state.phase = auc.resumePhase;
   else afterResolve(state);
   return null;
+}
+
+/** Sıradaki oyuncu bağlantısı koptuğu için beklenmeden sırasını geçirir (sunucu çağırır). */
+function skipTurn(state: GameState): string | null {
+  const p = current(state);
+  switch (state.phase) {
+    case 'roll':
+    case 'jail':
+    case 'end-turn':
+      log(state, `${p.name} bağlantısı koptuğu için sırası geçti.`);
+      nextTurn(state);
+      return null;
+    case 'decision':
+      log(state, `${p.name} bağlantısı koptuğu için arsayı almadı.`);
+      return decline(state, p.id);
+    default:
+      return 'Bu fazda sıra geçirilemez';
+  }
+}
+
+/** Oda sahibinin attığı oyuncu: borcu varsa iflas kuralıyla, yoksa her şeyi bankaya vererek elenir. */
+function kick(state: GameState, targetId: string): string | null {
+  if (['lobby', 'start-roll', 'finished'].includes(state.phase)) return 'Şu an oyuncu atılamaz';
+  if (state.phase === 'auction') return 'Açık artırma bitince atabilirsin';
+  const p = player(state, targetId);
+  if (p.bankrupt) return 'Oyuncu zaten elenmiş';
+  log(state, `${p.name} odadan atıldı.`);
+  return declareBankruptcy(state, targetId);
 }
 
 /** Oyuncu kendi arsasını açık artırmaya çıkarır (kendi turunda). */

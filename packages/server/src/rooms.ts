@@ -7,6 +7,8 @@ export interface RoomPlayer {
   name: string;
   color: string;
   connected: boolean;
+  /** Oda sahibi tarafından atıldı; tekrar giremez. */
+  kicked?: boolean;
 }
 
 export interface ChatMessage {
@@ -25,9 +27,16 @@ export interface Room {
   auctionTimer: ReturnType<typeof setTimeout> | null;
   auctionKey: string | null;
   auctionEndsAt: number | null;
+  /** Bağlantısı kopan oyuncunun sırasını geçirme geri sayımı */
+  turnTimer: ReturnType<typeof setTimeout> | null;
+  turnKey: string | null;
+  turnEndsAt: number | null;
   /** Son hareket zamanı (eski odaları silmek için). */
   lastActivity: number;
 }
+
+/** Oda sahibi: atılmamış ilk oyuncu. */
+export const hostOf = (room: Room) => room.players.find((p) => !p.kicked) ?? null;
 
 export const MAX_ROOM_PLAYERS = 6;
 export const PLAYER_COLORS = ['#e63946', '#1d6fe0', '#2a9d4a', '#f4a300', '#8e44ad', '#00a5a8'];
@@ -60,6 +69,9 @@ export class RoomStore {
       auctionTimer: null,
       auctionKey: null,
       auctionEndsAt: null,
+      turnTimer: null,
+      turnKey: null,
+      turnEndsAt: null,
       lastActivity: data.savedAt,
     };
     for (const gp of room.game?.players ?? []) gp.connected = false;
@@ -88,6 +100,9 @@ export class RoomStore {
       auctionTimer: null,
       auctionKey: null,
       auctionEndsAt: null,
+      turnTimer: null,
+      turnKey: null,
+      turnEndsAt: null,
       lastActivity: Date.now(),
     };
     this.rooms.set(room.code, room);
@@ -99,12 +114,13 @@ export class RoomStore {
     const room = this.get(code);
     if (!room) return { error: 'Oda bulunamadı' };
     let player = room.players.find((p) => p.id === playerId);
+    if (player?.kicked) return { error: 'Bu odadan atıldın' };
     if (player) {
       player.connected = true;
       // Oyun başladıktan sonra ad değişmez (oyun durumundaki ad ile tutarlı kalsın)
       if (!room.game) player.name = name;
     } else {
-      if (room.players.length >= MAX_ROOM_PLAYERS) return { error: 'Oda dolu' };
+      if (room.players.filter((p) => !p.kicked).length >= MAX_ROOM_PLAYERS) return { error: 'Oda dolu' };
       const color = PLAYER_COLORS.find((c) => !room.players.some((p) => p.color === c)) ?? PLAYER_COLORS[0]!;
       player = { id: playerId, name, color, connected: true };
       room.players.push(player);
