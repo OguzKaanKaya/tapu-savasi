@@ -113,6 +113,8 @@ export interface Auction {
   startBid: number;
   highBid: number;
   highBidderId: string | null;
+  /** Teklif geçmişi (en yeni sonda). */
+  bids?: { playerId: string; amount: number }[];
   /** Kendi arsasını açık artırmaya çıkaran oyuncuda: bittikten sonra dönülecek faz. */
   resumePhase?: Phase;
 }

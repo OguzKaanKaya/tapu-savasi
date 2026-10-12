@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ActionBar } from '../components/ActionBar';
+import { AuctionModal } from '../components/AuctionModal';
 import { Board } from '../components/Board';
 import { LeaveButton } from '../components/LeaveButton';
 import { MyProperties } from '../components/MyProperties';
@@ -74,6 +75,17 @@ export function GameScreen({ conn }: { conn: Connection }) {
     </section>
   );
 
+  const overlays = (
+    <>
+      {selected !== null && (
+        <SquareDetail game={game} me={inGame ? me : null} squareId={selected} act={conn.act} onClose={() => setSelected(null)} />
+      )}
+      {game.phase === 'auction' && game.auction && (
+        <AuctionModal game={game} me={inGame ? me : null} auctionEndsAt={conn.auctionEndsAt} act={conn.act} />
+      )}
+    </>
+  );
+
   const right = (
     <>
       <PlayersPanel game={game} me={me} hostId={room.hostId} turnSkipEndsAt={conn.turnSkipEndsAt} onKick={conn.kick} />
@@ -83,9 +95,6 @@ export function GameScreen({ conn }: { conn: Connection }) {
         </div>
       )}
       {me && inGame && <TradePanel game={game} me={me} act={conn.act} />}
-      {selected !== null && (
-        <SquareDetail game={game} me={inGame ? me : null} squareId={selected} act={conn.act} onClose={() => setSelected(null)} />
-      )}
       {me && inGame && <MyProperties game={game} me={me} onSelect={setSelected} />}
     </>
   );
@@ -112,6 +121,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
           />
         </div>
         <aside className="col-right">{right}</aside>
+        {overlays}
       </main>
     );
   }
@@ -126,6 +136,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
       {right}
       <SideTabs game={game} chat={room.chat} onSend={conn.sendChat} />
       {share}
+      {overlays}
     </main>
   );
 }

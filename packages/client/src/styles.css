@@ -156,9 +156,11 @@ input[type='number'] { width: 100%; }
 .band { display: flex; justify-content: center; align-items: center; gap: 0.3cqw; width: 100%; height: 2.6cqw; min-height: 9px; }
 .house { display: block; width: 1.5cqw; height: 1.5cqw; min-width: 5px; min-height: 5px; background: #1fa65a; border: 1px solid #0b5; }
 .hotel { display: block; width: 3.2cqw; height: 1.6cqw; background: #e0262d; border: 1px solid #700; }
-.sq-name { display: none; font-size: 1.45cqw; line-height: 1.1; font-weight: 600; padding: 0.3cqw 0.4cqw 0; overflow-wrap: anywhere; }
-.sq-sub { font-size: 1.5cqw; font-weight: 700; margin-top: auto; padding-bottom: 1.6cqw; }
-.sq-short { font-size: 1.9cqw; font-weight: 800; margin-top: 0.8cqw; }
+.sq-name { display: block; font-size: max(1.45cqw, 6.5px); line-height: 1.1; font-weight: 600; padding: 0.3cqw 0.4cqw 0; overflow-wrap: anywhere; }
+.sq-sub { font-size: max(1.5cqw, 6.5px); font-weight: 700; margin-top: auto; padding-bottom: 1.6cqw; }
+.sq-short { display: none; font-size: 1.9cqw; font-weight: 800; margin-top: 0.8cqw; }
+.sq-chance .sq-short, .sq-chest .sq-short { display: block; }
+.sq-chance .sq-name, .sq-chest .sq-name { font-size: max(1.3cqw, 6px); }
 .corner .sq-name { display: block; font-size: 1.9cqw; font-weight: 800; margin-top: 1cqw; }
 .corner .sq-sub { margin-top: 0; font-size: 1.4cqw; }
 .owner { position: absolute; left: 0; right: 0; bottom: 0; height: 1.2cqw; min-height: 4px; }
@@ -173,15 +175,8 @@ input[type='number'] { width: 100%; }
   transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
 }
 .side-left { --rot: 90deg; }
-/* Üst sıra ters dönmesin: yazı düz okunur, renk şeridi ortaya (aşağı) bakar */
+/* Üst sıra ters dönmesin: yazı düz okunur, renk şeridi üstte */
 .side-top { --rot: 0deg; }
-.side-top .band { order: 10; }
-.side-top .sq-short, .side-top .sq-name { order: 1; }
-.side-top .sq-sub { order: 2; padding-bottom: 0.3cqw; }
-.side-top .face { padding-top: 1.3cqw; }
-.side-top .owner { top: 0; bottom: auto; }
-.side-top .mort { top: auto; bottom: 3cqw; }
-.side-top .tokens { bottom: 3cqw; }
 .side-right { --rot: -90deg; }
 .corner .face { width: 100%; height: 100%; left: 0; top: 0; transform: none; }
 .corner { background: var(--tile-2); }
@@ -363,3 +358,69 @@ input, select { background: var(--bg2); color: var(--text); border-color: var(--
 .screen .card { box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
 h1 { letter-spacing: 0.01em; }
 .screen > h1 { font-size: 2rem; background: linear-gradient(90deg, #9b82ff, #ff7ab8); -webkit-background-clip: text; background-clip: text; color: transparent; text-align: center; padding: 12px 0; }
+
+/* telefonda kare yazıları: dar alanda satır kır, taşmayı gizle */
+@container (max-width: 519px) {
+  .sq-name { line-height: 1.05; padding: 1px 1px 0; letter-spacing: -0.02em; overflow-wrap: normal; word-break: normal; }
+  .sq-name.long { font-size: max(1.2cqw, 5.4px); letter-spacing: -0.04em; }
+  .sq-chance .sq-short, .sq-chest .sq-short { font-size: 3.4cqw; margin-top: 0.4cqw; }
+  .corner .sq-name { font-size: max(1.9cqw, 7px); }
+  .corner .sq-sub { font-size: max(1.4cqw, 6px); }
+  .center-title { font-size: 4cqw; }
+  .turn-info { font-size: 3.4cqw; }
+}
+
+/* =================== arsa kartı =================== */
+.pcard-modal { position: relative; width: min(360px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.pcard-close { position: absolute; top: 8px; right: 8px; z-index: 2; min-height: 30px; padding: 0 10px; background: rgba(0,0,0,0.35); }
+.pcard-modal > .row, .pcard-modal > .row.wrap { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; flex-wrap: wrap; }
+.pcard-modal > .row button { flex: 1 1 140px; }
+.center-text { text-align: center; }
+.pcard {
+  --pc: #5b4fa0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pc) 35%, var(--card)) 0%, var(--card) 38%);
+  border: 1px solid color-mix(in srgb, var(--pc) 50%, var(--border));
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+.pcard-head { padding: 16px 16px 10px; text-align: center; border-top: 8px solid var(--pc); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pcard-head h3 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: 0.01em; }
+.pcard-icon { font-size: 1.6rem; line-height: 1; }
+.pcard-owner { font-size: 0.85rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.pcard-owner .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.pcard-table { width: calc(100% - 32px); margin: 0 16px 8px; border-collapse: collapse; font-size: 0.95rem; }
+.pcard-table th { font-weight: 500; color: var(--accent-2); text-align: left; font-size: 0.8rem; text-decoration: underline; text-underline-offset: 3px; padding-bottom: 6px; }
+.pcard-table th:last-child, .pcard-table td:last-child { text-align: right; }
+.pcard-table td { padding: 6px 0; font-variant-numeric: tabular-nums; }
+.pcard-table td:last-child { font-weight: 600; font-size: 1.05rem; }
+.pcard-table tr.active td { color: #5ee08f; }
+.pcard-table tr.active td:first-child::before { content: '▸ '; }
+.pcard-note { padding: 4px 16px 16px; text-align: center; color: var(--muted); }
+.pcard-foot { display: flex; justify-content: space-around; border-top: 1px solid var(--border); margin: 0 16px; padding: 10px 0 14px; text-align: center; }
+.pcard-foot div { display: flex; flex-direction: column; gap: 2px; }
+.pcard-foot small { color: var(--muted); font-size: 0.75rem; }
+.pcard-foot b { font-size: 1rem; }
+
+/* =================== açık artırma penceresi =================== */
+.auction-backdrop { z-index: 25; }
+.auction { width: min(760px, 100%); background: #1a1633; border: 1px solid var(--border); border-radius: 16px; padding: 20px; box-shadow: 0 30px 80px rgba(0,0,0,0.6); display: flex; flex-direction: column; gap: 8px; }
+.auction-kicker { margin: 0; text-align: center; color: var(--muted); font-size: 0.9rem; }
+.auction-title { margin: 0 0 8px; text-align: center; font-size: 1.9rem; font-weight: 600; }
+.auction-body { display: grid; grid-template-columns: 1fr; gap: 18px; }
+@media (min-width: 680px) { .auction-body { grid-template-columns: 1.1fr 1fr; } }
+.auction-left { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.auction-current { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.auction-current .amount { font-size: 1.9rem; font-weight: 500; }
+.avatar.big { width: 52px; height: 52px; font-size: 1.3rem; }
+.auction-timer { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+.bar-track { width: 100%; height: 12px; border-radius: 999px; background: #2b2550; overflow: hidden; }
+.bar-fill { height: 100%; background: #6be35a; border-radius: 999px; box-shadow: 0 0 12px #6be35a; transition: width 0.1s linear; }
+.bar-fill.hot { background: #ff6b5e; box-shadow: 0 0 12px #ff6b5e; }
+.bid-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.bid-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; min-height: 58px; background: #4b3d8f; border: 1px solid #6a58c4; }
+.bid-btn b { font-size: 1.05rem; }
+.bid-btn small { font-size: 0.75rem; opacity: 0.8; font-weight: 500; }
+.bid-history { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 170px; overflow: hidden; text-align: center; font-size: 0.88rem; }
+.bid-history .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.auction-right .pcard { box-shadow: none; }

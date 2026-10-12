@@ -525,6 +525,7 @@ function decline(state: GameState, playerId: string): string | null {
     startBid: Math.floor(sq.price / 2),
     highBid: 0,
     highBidderId: null,
+    bids: [],
   };
   state.phase = 'auction';
   log(state, `${sq.name} açık artırmaya çıktı, açılış ${state.auction.startBid}.`);
@@ -543,6 +544,8 @@ function bid(state: GameState, playerId: string, amount: number): string | null 
   if (amount > p.cash) return 'Teklif paranı aşıyor';
   auc.highBid = amount;
   auc.highBidderId = playerId;
+  (auc.bids ??= []).push({ playerId, amount });
+  if (auc.bids.length > 30) auc.bids.shift();
   log(state, `${p.name} ${amount} teklif etti.`);
   return null;
 }
@@ -616,6 +619,7 @@ function auctionStart(state: GameState, playerId: string, squareId: number, star
     startBid: startBid ?? Math.floor(sq.price / 2),
     highBid: 0,
     highBidderId: null,
+    bids: [],
     resumePhase: state.phase,
   };
   state.phase = 'auction';

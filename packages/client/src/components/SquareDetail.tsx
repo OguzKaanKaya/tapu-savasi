@@ -1,7 +1,9 @@
 import { BOARD, mortgageValue, isOwnable, type GameState } from '@monopoly/shared';
+import { useEffect } from 'react';
 import { useState } from 'react';
 import { check, type ClientAction } from '../legal';
-import { GROUP_COLORS, money } from '../theme';
+import { money } from '../theme';
+import { PropertyCard } from './PropertyCard';
 
 interface Props {
   game: GameState;
@@ -13,6 +15,11 @@ interface Props {
 
 export function SquareDetail({ game, me, squareId, act, onClose }: Props) {
   const [startBid, setStartBid] = useState('');
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose?.();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   if (squareId === null) {
     return (
       <section className="panel">
@@ -44,57 +51,19 @@ export function SquareDetail({ game, me, squareId, act, onClose }: Props) {
   };
 
   return (
-    <section className="panel">
-      <div className="panel-head">
-        <h2 className="panel-title left">
-          {sq.kind === 'property' && <i className="dot" style={{ background: GROUP_COLORS[sq.group] }} />} {sq.name}
-        </h2>
+    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose?.()}>
+      <section className="pcard-modal" role="dialog" aria-label={sq.name}>
         {onClose && (
-          <button type="button" className="icon-btn" aria-label="Kapat" onClick={onClose}>
+          <button type="button" className="icon-btn pcard-close" aria-label="Kapat" onClick={onClose}>
             ×
           </button>
         )}
-      </div>
-
-      {sq.kind === 'property' && (
-        <table className="rents">
-          <tbody>
-            <tr><td>Kira</td><td>{money(sq.rents[0])}</td></tr>
-            <tr><td>Renk grubu tamamsa</td><td>{money(sq.rents[0] * 2)}</td></tr>
-            {[1, 2, 3, 4].map((n) => (
-              <tr key={n}><td>{n} ev</td><td>{money(sq.rents[n]!)}</td></tr>
-            ))}
-            <tr><td>Otel</td><td>{money(sq.rents[5])}</td></tr>
-            <tr><td>Ev fiyatı</td><td>{money(sq.houseCost)}</td></tr>
-          </tbody>
-        </table>
-      )}
-      {sq.kind === 'station' && <p className="muted">Sahip olunan istasyon sayısına göre kira: 25, 50, 100, 200.</p>}
-      {sq.kind === 'utility' && <p className="muted">Zar toplamının 4 katı; iki şirket de aynı oyuncudaysa 10 katı.</p>}
-      {sq.kind === 'tax' && <p className="muted">Bankaya {money(sq.amount)} ödenir.</p>}
-      {sq.kind === 'chance' && <p className="muted">Gelen oyuncu Şans destesinden kart çeker.</p>}
-      {sq.kind === 'chest' && <p className="muted">Gelen oyuncu Kasa destesinden kart çeker.</p>}
-      {sq.kind === 'gotojail' && <p className="muted">Gelen oyuncu doğrudan hapse gider.</p>}
-      {sq.kind === 'parking' && <p className="muted">Bir şey olmaz.</p>}
-      {sq.kind === 'go' && <p className="muted">Geçerken ya da üstüne gelince {game.settings.passGoBonus} alırsın.</p>}
-      {sq.kind === 'jail' && <p className="muted">Ziyaret edenlere bir şey olmaz.</p>}
-
+        <PropertyCard game={game} squareId={squareId} />
       {isOwnable(sq) && (
         <>
-          <p>
-            Fiyat <b>{money(sq.price)}</b> · İpotek değeri <b>{money(mortgageValue(sq))}</b>
-          </p>
-          <p>
-            {owner ? (
-              <>
-                Sahibi <b style={{ color: owner.color }}>{owner.name}</b>
-                {prop?.mortgaged && ' (ipotekli)'}
-                {sq.kind === 'property' && prop && prop.houses > 0 && ` · ${prop.houses === 5 ? 'otel' : `${prop.houses} ev`}`}
-              </>
-            ) : (
-              'Sahipsiz'
-            )}
-          </p>
+          {prop && prop.houses > 0 && sq.kind === 'property' && (
+            <p className="muted small center-text">Üzerinde {prop.houses === 5 ? 'otel' : `${prop.houses} ev`} var.</p>
+          )}
           {mineSq && (
             <div className="row wrap">
               {sq.kind === 'property' && action(`Ev yap (${money(sq.houseCost)})`, { type: 'build-house', squareId: sq.id })}
@@ -124,6 +93,7 @@ export function SquareDetail({ game, me, squareId, act, onClose }: Props) {
           )}
         </>
       )}
-    </section>
+      </section>
+    </div>
   );
 }

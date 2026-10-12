@@ -141,7 +141,7 @@ export function Board({ game, me, selected, onSelect, stage }: Props) {
               </span>
             )}
             {text.short && <span className="sq-short">{text.short}</span>}
-            <span className="sq-name">{text.name}</span>
+            <span className={`sq-name${Math.max(...text.name.split(' ').map((w) => w.length)) > 7 ? ' long' : ''}`}>{text.name}</span>
             {text.sub && <span className="sq-sub">{text.sub}</span>}
             {prop?.mortgaged && <span className="mort">İP</span>}
             {owner && <span className="owner" style={{ background: owner }} />}

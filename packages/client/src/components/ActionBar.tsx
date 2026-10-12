@@ -171,52 +171,9 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
         </div>
       );
     }
-    case 'auction': {
-      const auc = game.auction!;
-      const sq = BOARD[auc.squareId]!;
-      const leader = game.players.find((p) => p.id === auc.highBidderId);
-      const amount = Number(bid);
-      const bidAction: ClientAction = { type: 'bid', amount: Number.isFinite(amount) ? amount : 0 };
-      return (
-        <div className="card">
-          <h2>Açık artırma: {sq.name}</h2>
-          <p>
-            {leader ? (
-              <>En yüksek teklif <b>{money(auc.highBid)}</b> ({leader.name})</>
-            ) : (
-              <>Açılış fiyatı <b>{money(auc.startBid)}</b>, henüz teklif yok</>
-            )}
-            {' '}· <span className={seconds <= 3 ? 'urgent' : ''}>{seconds} sn</span>
-          </p>
-          <div className="row">
-            <input
-              type="number"
-              inputMode="numeric"
-              min={minBid}
-              value={bid}
-              onChange={(e) => setBid(e.target.value)}
-              aria-label="Teklif"
-            />
-            <button type="button" disabled={!check(game, me, bidAction).ok} onClick={() => act(bidAction)}>
-              Teklif ver
-            </button>
-          </div>
-          <div className="row">
-            {[10, 50, 100].map((inc) => (
-              <button
-                key={inc}
-                type="button"
-                className="secondary"
-                onClick={() => setBid(String(Math.max(minBid, (leader ? auc.highBid : auc.startBid) + inc)))}
-              >
-                +{inc}
-              </button>
-            ))}
-          </div>
-          <p className="muted small">Paran: {money(player.cash)}. Her teklif geri sayımı sıfırlar.</p>
-        </div>
-      );
-    }
+    case 'auction':
+      // Açık artırma ayrı pencerede gösterilir (AuctionModal)
+      return <div className="card"><p className="muted">Açık artırma sürüyor.</p></div>;
     case 'jail': {
       if (!mine) return <div className="card"><p className="muted"><b>{current.name}</b> hapiste.</p></div>;
       return (
