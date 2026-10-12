@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChatMessage } from '../useConnection';
 
-export function Chat({ messages, onSend, height = 200 }: { messages: ChatMessage[]; onSend: (t: string) => void; height?: number }) {
+/** Sohbet kutusu: mesajlar üstte kayar, yazma alanı altta sabit. */
+export function Chat({ messages, onSend }: { messages: ChatMessage[]; onSend: (t: string) => void }) {
   const [text, setText] = useState('');
   const box = useRef<HTMLDivElement>(null);
 
@@ -11,9 +12,9 @@ export function Chat({ messages, onSend, height = 200 }: { messages: ChatMessage
   }, [messages.length]);
 
   return (
-    <section className="card chat">
-      <h2>Sohbet</h2>
-      <div className="messages" ref={box} style={{ height }}>
+    <div className="chat">
+      <div className="messages" ref={box}>
+        {messages.length === 0 && <p className="empty">Henüz mesaj yok</p>}
         {messages.map((m) => (
           <p key={m.id}>
             <b>{m.from}:</b> {m.text}
@@ -21,7 +22,7 @@ export function Chat({ messages, onSend, height = 200 }: { messages: ChatMessage
         ))}
       </div>
       <form
-        className="row"
+        className="chat-input"
         onSubmit={(e) => {
           e.preventDefault();
           if (!text.trim()) return;
@@ -29,9 +30,11 @@ export function Chat({ messages, onSend, height = 200 }: { messages: ChatMessage
           setText('');
         }}
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Mesaj yaz" />
-        <button type="submit">Gönder</button>
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Bir şey yaz..." />
+        <button type="submit" aria-label="Gönder">
+          Gönder
+        </button>
       </form>
-    </section>
+    </div>
   );
 }

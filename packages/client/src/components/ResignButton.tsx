@@ -13,13 +13,13 @@ export function ResignButton({ game, me, act }: { game: GameState; me: string; a
 
   if (!confirm) {
     return (
-      <button type="button" className="secondary" disabled={!c.ok} title={c.ok ? undefined : c.reason} onClick={() => setConfirm(true)}>
+      <button type="button" className="danger-outline" disabled={!c.ok} title={c.ok ? undefined : c.reason} onClick={() => setConfirm(true)}>
         İflas et (oyundan çekil)
       </button>
     );
   }
   return (
-    <section className="card">
+    <section className="panel confirm">
       <h2>Emin misin?</h2>
       <p className="muted">
         İflas edersen oyundan elenirsin. Tüm paran, arsaların, evlerin ve kartların bankaya gider, arsalar sahipsiz kalır. Bu geri alınamaz.

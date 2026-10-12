@@ -244,7 +244,7 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
             {debt.reason}. Paran {money(player.cash)}.{' '}
             {player.cash >= debt.amount
               ? debt.creditorId
-                ? 'Öde ya da aşağıdan arsa sahibine kira yerine takas teklif et.'
+                ? 'Öde ya da Takaslar bölümünden arsa sahibine kira yerine takas teklif et.'
                 : 'Öde.'
               : 'Tahtadan arsa seçip ev/otel sat ya da ipotek et.'}
           </p>

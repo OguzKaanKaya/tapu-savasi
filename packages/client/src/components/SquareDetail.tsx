@@ -8,14 +8,15 @@ interface Props {
   me: string | null;
   squareId: number | null;
   act: (a: ClientAction) => void;
+  onClose?: () => void;
 }
 
-export function SquareDetail({ game, me, squareId, act }: Props) {
+export function SquareDetail({ game, me, squareId, act, onClose }: Props) {
   const [startBid, setStartBid] = useState('');
   if (squareId === null) {
     return (
-      <section className="card">
-        <h2>Arsa</h2>
+      <section className="panel">
+        <h2 className="panel-title">Arsa</h2>
         <p className="muted">Tahtadan bir kareye dokun: fiyat, kira ve sahibi burada görünür. Kendi arsanda ev ve ipotek işlemleri de burada.</p>
       </section>
     );
@@ -43,10 +44,17 @@ export function SquareDetail({ game, me, squareId, act }: Props) {
   };
 
   return (
-    <section className="card">
-      <h2>
-        {sq.kind === 'property' && <i className="dot" style={{ background: GROUP_COLORS[sq.group] }} />} {sq.name}
-      </h2>
+    <section className="panel">
+      <div className="panel-head">
+        <h2 className="panel-title left">
+          {sq.kind === 'property' && <i className="dot" style={{ background: GROUP_COLORS[sq.group] }} />} {sq.name}
+        </h2>
+        {onClose && (
+          <button type="button" className="icon-btn" aria-label="Kapat" onClick={onClose}>
+            ×
+          </button>
+        )}
+      </div>
 
       {sq.kind === 'property' && (
         <table className="rents">
@@ -64,8 +72,8 @@ export function SquareDetail({ game, me, squareId, act }: Props) {
       {sq.kind === 'station' && <p className="muted">Sahip olunan istasyon sayısına göre kira: 25, 50, 100, 200.</p>}
       {sq.kind === 'utility' && <p className="muted">Zar toplamının 4 katı; iki şirket de aynı oyuncudaysa 10 katı.</p>}
       {sq.kind === 'tax' && <p className="muted">Bankaya {money(sq.amount)} ödenir.</p>}
-      {sq.kind === 'chance' && <p className="muted">Şans kartları henüz eklenmedi.</p>}
-      {sq.kind === 'chest' && <p className="muted">Kasa kartları henüz eklenmedi.</p>}
+      {sq.kind === 'chance' && <p className="muted">Gelen oyuncu Şans destesinden kart çeker.</p>}
+      {sq.kind === 'chest' && <p className="muted">Gelen oyuncu Kasa destesinden kart çeker.</p>}
       {sq.kind === 'gotojail' && <p className="muted">Gelen oyuncu doğrudan hapse gider.</p>}
       {sq.kind === 'parking' && <p className="muted">Bir şey olmaz.</p>}
       {sq.kind === 'go' && <p className="muted">Geçerken ya da üstüne gelince {game.settings.passGoBonus} alırsın.</p>}

@@ -1,5 +1,5 @@
 import { BOARD, type GameState, type Player, type Square } from '@monopoly/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GROUP_COLORS, money } from '../theme';
 
 /** Kare numarasından ızgara konumu (satır, sütun; 1 tabanlı). 0 sağ altta, saat yönünde ilerler. */
@@ -40,6 +40,8 @@ interface Props {
   me: string | null;
   selected: number | null;
   onSelect: (id: number) => void;
+  /** Tahtanın ortasında gösterilecek hamle paneli (geniş ekranda). */
+  stage?: ReactNode;
 }
 
 const STEP_MS = 140;
@@ -95,7 +97,7 @@ function useAnimatedPositions(players: Player[]): Record<string, number> {
   return pos;
 }
 
-export function Board({ game, me, selected, onSelect }: Props) {
+export function Board({ game, me, selected, onSelect, stage }: Props) {
   const shown = useAnimatedPositions(game.players);
   const playersBySquare = new Map<number, typeof game.players>();
   for (const p of game.players) {
@@ -160,21 +162,23 @@ export function Board({ game, me, selected, onSelect }: Props) {
         );
       })}
       <div className="center">
-        <div className="deck deck-chance"><span>?</span>ŞANS</div>
-        <div className="deck deck-chest"><span>K</span>KASA</div>
-        <Dice game={game} />
+        <Dice game={game} stage={stage} />
       </div>
     </div>
   );
 }
 
-function Dice({ game }: { game: GameState }) {
+function Dice({ game, stage }: { game: GameState; stage?: ReactNode }) {
+  // Tur geçince motor zarı temizler; son atılan zar ortada görünmeye devam etsin
+  const lastDice = useRef<[number, number] | null>(game.dice);
+  if (game.dice) lastDice.current = game.dice;
+  const dice = game.dice ?? lastDice.current;
   const current = game.players.find((p) => p.id === game.currentPlayerId);
-  const recent = game.log.slice(-4);
+  const recent = game.log.slice(-6).reverse();
   return (
     <div className="center-inner">
       <div className="center-title">MONOPOLY</div>
-      {game.dice && <RollingDice dice={game.dice} seq={game.rollSeq ?? 0} />}
+      {dice && <RollingDice dice={dice} seq={game.rollSeq ?? 0} />}
       {current && game.phase !== 'finished' && game.phase !== 'start-roll' && (
         <div className="turn-info">
           Sıra <b style={{ color: current.color }}>{current.name}</b>
@@ -186,6 +190,7 @@ function Dice({ game }: { game: GameState }) {
           <span>{game.lastCard.text}</span>
         </div>
       )}
+      {stage && <div className="stage">{stage}</div>}
       <ul className="mini-log">
         {recent.map((l, i) => (
           <li key={`${game.version}-${i}`}>{l}</li>

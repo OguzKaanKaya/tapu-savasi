@@ -1,39 +1,48 @@
 import { useState } from 'react';
-import { isMuted, setMuted } from '../sound';
-import { useGameEffects } from '../useGameEffects';
 import { ActionBar } from '../components/ActionBar';
 import { Board } from '../components/Board';
-import { Chat } from '../components/Chat';
-import { copyInvite } from '../invite';
 import { LeaveButton } from '../components/LeaveButton';
-import { Log } from '../components/Log';
+import { MyProperties } from '../components/MyProperties';
 import { PlayersPanel } from '../components/PlayersPanel';
-import { TradePanel } from '../components/TradePanel';
 import { ResignButton } from '../components/ResignButton';
+import { SideTabs } from '../components/SideTabs';
 import { SquareDetail } from '../components/SquareDetail';
+import { TradePanel } from '../components/TradePanel';
+import { copyInvite } from '../invite';
+import { isMuted, setMuted } from '../sound';
+import { money } from '../theme';
 import type { Connection } from '../useConnection';
+import { useGameEffects } from '../useGameEffects';
+import { useWide } from '../useWide';
 
 export function GameScreen({ conn }: { conn: Connection }) {
   const { room, game, me } = conn;
   const [selected, setSelected] = useState<number | null>(null);
   const [muted, setMutedState] = useState(isMuted);
+  const [copied, setCopied] = useState(false);
+  const wide = useWide();
   useGameEffects(game, me);
   if (!room || !game) return null;
   const inGame = !!me && game.players.some((p) => p.id === me);
+  const link = `${location.origin}/?oda=${room.code}`;
 
-  return (
-    <main className="screen wide">
-      <header className="bar">
+  const action = me ? <ActionBar game={game} me={me} auctionEndsAt={conn.auctionEndsAt} act={conn.act} /> : null;
+  const newGame =
+    game.phase === 'finished' && room.hostId === me ? (
+      <button type="button" onClick={() => conn.startGame(game.settings)}>
+        Yeni oyun başlat
+      </button>
+    ) : null;
+
+  const share = (
+    <section className="panel">
+      <div className="panel-head">
         <LeaveButton inProgress={game.phase !== 'finished' && inGame} onLeave={conn.leave} />
-        <h1>Oda {room.code}</h1>
-        {!inGame && <span className="muted">İzleyici olarak izliyorsun</span>}
-        <button type="button" className="secondary" onClick={() => void copyInvite(room.code)}>
-          Davet linki
-        </button>
         <button
           type="button"
-          className="secondary sound-toggle"
+          className="icon-btn"
           aria-pressed={!muted}
+          title={muted ? 'Sesi aç' : 'Sesi kapat'}
           onClick={() => {
             setMuted(!muted);
             setMutedState(!muted);
@@ -41,26 +50,82 @@ export function GameScreen({ conn }: { conn: Connection }) {
         >
           {muted ? 'Ses kapalı' : 'Ses açık'}
         </button>
-      </header>
-      <div className="game">
-        <div className="col-main">
-          <Board game={game} me={me} selected={selected} onSelect={setSelected} />
-          {me && <ActionBar game={game} me={me} auctionEndsAt={conn.auctionEndsAt} act={conn.act} />}
-          {me && inGame && <TradePanel game={game} me={me} act={conn.act} />}
-          {me && inGame && <ResignButton game={game} me={me} act={conn.act} />}
-          {game.phase === 'finished' && room.hostId === me && (
-            <button type="button" onClick={() => conn.startGame(game.settings)}>
-              Yeni oyun başlat
-            </button>
-          )}
-        </div>
-        <div className="col-side">
-          <SquareDetail game={game} me={inGame ? me : null} squareId={selected} act={conn.act} />
-          <PlayersPanel game={game} me={me} hostId={room.hostId} turnSkipEndsAt={conn.turnSkipEndsAt} onKick={conn.kick} />
-          <Log game={game} />
-          <Chat messages={room.chat} onSend={conn.sendChat} height={160} />
-        </div>
       </div>
+      <h2 className="panel-title">Oyunu paylaş</h2>
+      <div className="share-row">
+        <input readOnly value={link} aria-label="Davet linki" onFocus={(e) => e.currentTarget.select()} />
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            void copyInvite(room.code);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1500);
+          }}
+        >
+          {copied ? 'Kopyalandı' : 'Kopyala'}
+        </button>
+      </div>
+      <p className="muted small settings-line">
+        Oda <b>{room.code}</b> · Başlangıç {money(game.settings.startingCash)} · Maaş {money(game.settings.passGoBonus)} · Açık
+        artırma {game.settings.autoAuction ? 'açık' : 'kapalı'}
+        {!inGame && ' · İzleyicisin'}
+      </p>
+    </section>
+  );
+
+  const right = (
+    <>
+      <PlayersPanel game={game} me={me} hostId={room.hostId} turnSkipEndsAt={conn.turnSkipEndsAt} onKick={conn.kick} />
+      {me && inGame && (
+        <div className="resign-row">
+          <ResignButton game={game} me={me} act={conn.act} />
+        </div>
+      )}
+      {me && inGame && <TradePanel game={game} me={me} act={conn.act} />}
+      {selected !== null && (
+        <SquareDetail game={game} me={inGame ? me : null} squareId={selected} act={conn.act} onClose={() => setSelected(null)} />
+      )}
+      {me && inGame && <MyProperties game={game} me={me} onSelect={setSelected} />}
+    </>
+  );
+
+  if (wide) {
+    return (
+      <main className="gamepage">
+        <aside className="col-left">
+          {share}
+          <SideTabs game={game} chat={room.chat} onSend={conn.sendChat} />
+        </aside>
+        <div className="col-board">
+          <Board
+            game={game}
+            me={me}
+            selected={selected}
+            onSelect={setSelected}
+            stage={
+              <>
+                {action}
+                {newGame}
+              </>
+            }
+          />
+        </div>
+        <aside className="col-right">{right}</aside>
+      </main>
+    );
+  }
+
+  return (
+    <main className="gamepage narrow">
+      <Board game={game} me={me} selected={selected} onSelect={setSelected} />
+      <div className="stage-narrow">
+        {action}
+        {newGame}
+      </div>
+      {right}
+      <SideTabs game={game} chat={room.chat} onSend={conn.sendChat} />
+      {share}
     </main>
   );
 }

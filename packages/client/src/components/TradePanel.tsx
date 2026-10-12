@@ -7,7 +7,7 @@ import {
   type GameState,
   type TradeBundle,
 } from '@monopoly/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { check, type ClientAction } from '../legal';
 import { GROUP_NAMES, money } from '../theme';
 
@@ -47,13 +47,23 @@ export function TradePanel({ game, me, act }: Props) {
   const canTrade = !!player && !player.bankrupt && ['roll', 'decision', 'jail', 'end-turn', 'debt'].includes(game.phase);
 
   return (
-    <>
+    <section className="panel">
+      <div className="panel-head">
+        <h2 className="panel-title left">Takaslar</h2>
+        {canTrade && !t && (
+          <button type="button" className="small-btn" onClick={() => setOpen(true)}>
+            + Teklif oluştur
+          </button>
+        )}
+      </div>
+
+      {!t && <p className="empty">{canTrade ? 'Bekleyen takas yok' : 'Şu an takas yapılamaz'}</p>}
       {t && (
-        <section className="card trade-offer">
-          <h2>
-            Takas: {name(t.fromId)} → {name(t.toId)}
+        <div className="trade-offer">
+          <h3>
+            {name(t.fromId)} → {name(t.toId)}
             {t.settlesDebt && ' (kira yerine)'}
-          </h2>
+          </h3>
           <p>
             <b>{name(t.fromId)}</b> verir: <BundleText b={t.give} />
           </p>
@@ -68,7 +78,7 @@ export function TradePanel({ game, me, act }: Props) {
                   <button
                     key={type}
                     type="button"
-                    className={type === 'trade-reject' ? 'secondary' : ''}
+                    className={type === 'trade-reject' ? 'secondary' : 'success'}
                     disabled={!c.ok}
                     title={c.ok ? undefined : c.reason}
                     onClick={() => act({ type })}
@@ -81,25 +91,24 @@ export function TradePanel({ game, me, act }: Props) {
           )}
           {t.fromId === me && (
             <div className="row">
-              <span className="muted">Cevap bekleniyor.</span>
-              <button type="button" className="secondary" onClick={() => act({ type: 'trade-cancel' })}>
+              <span className="muted small">Cevap bekleniyor.</span>
+              <button type="button" className="secondary tiny" onClick={() => act({ type: 'trade-cancel' })}>
                 Geri çek
               </button>
             </div>
           )}
-        </section>
+        </div>
       )}
 
-      {canTrade && !t && !open && (
-        <button type="button" className="secondary" onClick={() => setOpen(true)}>
-          Takas teklif et
-        </button>
+      {canTrade && !t && open && (
+        <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
+          <Composer game={game} me={me} act={act} onClose={() => setOpen(false)} />
+        </div>
       )}
-      {canTrade && !t && open && <Composer game={game} me={me} act={act} onClose={() => setOpen(false)} />}
 
       {mine.length > 0 && (
-        <section className="card">
-          <h2>Kapitülasyonlar</h2>
+        <>
+          <h3 className="sub-title">Kapitülasyonlar</h3>
           <ul className="caps">
             {mine.map((c) => (
               <li key={c.id}>
@@ -116,13 +125,18 @@ export function TradePanel({ game, me, act }: Props) {
               </li>
             ))}
           </ul>
-        </section>
+        </>
       )}
-    </>
+    </section>
   );
 }
 
 function Composer({ game, me, act, onClose }: Props & { onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   const others = game.players.filter((p) => p.id !== me && !p.bankrupt);
   const debt = game.phase === 'debt' ? game.debts.find((d) => d.debtorId === me) ?? null : null;
   const [toId, setToId] = useState(debt?.creditorId ?? others[0]?.id ?? '');
@@ -134,7 +148,7 @@ function Composer({ game, me, act, onClose }: Props & { onClose: () => void }) {
   const c = check(game, me, action);
 
   return (
-    <section className="card composer">
+    <section className="panel composer" role="dialog" aria-label="Takas teklifi">
       <div className="row">
         <h2 style={{ margin: 0 }}>Takas teklifi</h2>
         <button type="button" className="secondary" onClick={onClose}>

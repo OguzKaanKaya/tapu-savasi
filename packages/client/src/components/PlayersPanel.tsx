@@ -27,8 +27,8 @@ export function PlayersPanel({ game, me, hostId, turnSkipEndsAt, onKick }: Props
   const isHost = !!me && me === hostId;
   const current = game.players.find((p) => p.id === game.currentPlayerId);
   return (
-    <section className="card">
-      <h2>Oyuncular</h2>
+    <section className="panel">
+      <h2 className="panel-title">Oyuncular</h2>
       {turnSkipEndsAt && current && !current.connected && game.phase !== 'start-roll' && (
         <p className="muted small">
           <b>{current.name}</b> bağlantısı koptu. Dönmezse {seconds} sn sonra sıra geçecek.
@@ -39,10 +39,11 @@ export function PlayersPanel({ game, me, hostId, turnSkipEndsAt, onKick }: Props
           const props = Object.values(game.properties).filter((x) => x.ownerId === p.id).length;
           return (
             <li key={p.id} className={[p.bankrupt ? 'out' : '', p.id === game.currentPlayerId ? 'turn' : ''].join(' ')}>
-              <i className="dot" style={{ background: p.color }} />
+              <i className="avatar" style={{ background: p.color }}>{p.name.slice(0, 1).toLocaleUpperCase('tr')}</i>
               <span className="pname">
                 {p.name}
                 {p.id === me && ' (sen)'}
+                {p.id === hostId && <span className="crown" title="Oda sahibi"> ♛</span>}
               </span>
               <span className="chips">
                 {p.bankrupt && <em>iflas</em>}

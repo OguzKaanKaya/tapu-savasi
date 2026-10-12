@@ -42,11 +42,11 @@ export function Lobby({ conn }: { conn: Connection }) {
         <ul className="players">
           {room.players.map((p) => (
             <li key={p.id} className={p.connected ? '' : 'out'}>
-              <i className="dot" style={{ background: p.color }} />
+              <i className="avatar" style={{ background: p.color }}>{p.name.slice(0, 1).toLocaleUpperCase('tr')}</i>
               <span className="pname">
                 {p.name}
                 {p.id === me && ' (sen)'}
-                {p.id === room.hostId && ' · oda sahibi'}
+                {p.id === room.hostId && <span className="crown" title="Oda sahibi"> ♛</span>}
               </span>
               <span className="chips">{!p.connected && <em>çevrimdışı</em>}</span>
               {isHost && p.id !== me && <KickButton name={p.name} inGame={false} onKick={() => conn.kick(p.id)} />}
@@ -102,7 +102,10 @@ export function Lobby({ conn }: { conn: Connection }) {
         )}
       </section>
 
-      <Chat messages={room.chat} onSend={conn.sendChat} />
+      <section className="panel tabs-panel lobby-chat">
+        <h2 className="panel-title chat-title">Sohbet</h2>
+        <Chat messages={room.chat} onSend={conn.sendChat} />
+      </section>
     </main>
   );
 }
