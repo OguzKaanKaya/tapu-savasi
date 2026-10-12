@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { isMuted, setMuted } from '../sound';
+import { useGameEffects } from '../useGameEffects';
 import { ActionBar } from '../components/ActionBar';
 import { Board } from '../components/Board';
 import { Chat } from '../components/Chat';
@@ -14,6 +16,8 @@ import type { Connection } from '../useConnection';
 export function GameScreen({ conn }: { conn: Connection }) {
   const { room, game, me } = conn;
   const [selected, setSelected] = useState<number | null>(null);
+  const [muted, setMutedState] = useState(isMuted);
+  useGameEffects(game, me);
   if (!room || !game) return null;
   const inGame = !!me && game.players.some((p) => p.id === me);
 
@@ -26,6 +30,17 @@ export function GameScreen({ conn }: { conn: Connection }) {
         <button type="button" className="secondary" onClick={() => void copyInvite(room.code)}>
           Davet linki
         </button>
+        <button
+          type="button"
+          className="secondary sound-toggle"
+          aria-pressed={!muted}
+          onClick={() => {
+            setMuted(!muted);
+            setMutedState(!muted);
+          }}
+        >
+          {muted ? 'Ses kapalı' : 'Ses açık'}
+        </button>
       </header>
       <div className="game">
         <div className="col-main">
@@ -34,7 +49,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
           {me && inGame && <TradePanel game={game} me={me} act={conn.act} />}
           {me && inGame && <ResignButton game={game} me={me} act={conn.act} />}
           {game.phase === 'finished' && room.hostId === me && (
-            <button type="button" onClick={() => conn.startGame(game.settings.autoAuction)}>
+            <button type="button" onClick={() => conn.startGame(game.settings)}>
               Yeni oyun başlat
             </button>
           )}

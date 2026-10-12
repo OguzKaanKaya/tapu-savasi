@@ -15,6 +15,7 @@ Arkadaşlarınla telefon ve bilgisayardan linkle oynayacağın Türkiye illeri t
 - Gönüllü iflas: borç yokken de her an (açık artırma hariç), uyarılı, her şey bankaya.
 - Kalıcı kayıt: tamam (odalar `DATA_DIR` klasörüne kaydedilir). Yayına alma: `DEPLOY.md`.
 - Ana menüye dön (geri tuşu dahil), davet linki, son odaya dön.
+- Cila: piyonlar kare kare yürür, zar animasyonu, sesler (kapatılabilir), sıra sana gelince titreşim, kazanan ekranı ve sıralama, lobide oyun ayarları (başlangıç parası, maaş, hapis cezası, açık artırma süresi). Üst sıradaki arsa adları düz okunur.
 - Kopan oyuncu: sırası gelince 60 sn geri sayım (DISCONNECT_SECONDS), süre bitince sıra geçer. Oda sahibi oyuncu atabilir (oyunda iflas kuralıyla elenir).
 
 ## Çalıştırma

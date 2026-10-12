@@ -79,6 +79,8 @@ export function createGame(
     trade: null,
     capitulations: [],
     nextCapId: 1,
+    rollSeq: 0,
+    eliminated: [],
     winnerId: null,
     log: ['Oyun kuruldu. Sıra belirlemek için herkes zar atsın.'],
     version: 0,
@@ -476,6 +478,7 @@ function roll(state: GameState, playerId: string, dice: [number, number]): strin
   if (p.inJail) return 'Hapistesin';
 
   state.dice = dice;
+  state.rollSeq = (state.rollSeq ?? 0) + 1;
   const isDouble = dice[0] === dice[1];
   state.doublesCount = isDouble ? state.doublesCount + 1 : 0;
   log(state, `${p.name} zar attı: ${dice[0]} + ${dice[1]}${isDouble ? ' (çift)' : ''}`);
@@ -653,6 +656,7 @@ function jailRoll(state: GameState, playerId: string, dice: [number, number]): s
   if (!validDice(dice)) return 'Geçersiz zar';
   const p = current(state);
   state.dice = dice;
+  state.rollSeq = (state.rollSeq ?? 0) + 1;
   const sum = dice[0] + dice[1];
   log(state, `${p.name} hapisteyken zar attı: ${dice[0]} + ${dice[1]}`);
 
@@ -847,6 +851,7 @@ function resign(state: GameState, playerId: string): string | null {
   p.jailCards = 0;
   p.cash = 0;
   p.bankrupt = true;
+  (state.eliminated ??= []).push(p.id);
   p.inJail = false;
   state.capitulations = state.capitulations.filter((c) => c.holderId !== p.id && c.grantorId !== p.id);
   if (state.trade && (state.trade.fromId === p.id || state.trade.toId === p.id)) state.trade = null;
@@ -911,6 +916,7 @@ function declareBankruptcy(state: GameState, playerId: string): string | null {
   }
   p.jailCards = 0;
   p.bankrupt = true;
+  (state.eliminated ??= []).push(p.id);
   p.inJail = false;
   state.capitulations = state.capitulations.filter((c) => c.holderId !== p.id && c.grantorId !== p.id);
   if (state.trade && (state.trade.fromId === p.id || state.trade.toId === p.id)) state.trade = null;

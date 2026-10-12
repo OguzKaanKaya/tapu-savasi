@@ -158,7 +158,15 @@ input[type='number'] { width: 100%; }
   transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
 }
 .side-left { --rot: 90deg; }
-.side-top { --rot: 180deg; }
+/* Üst sıra ters dönmesin: yazı düz okunur, renk şeridi ortaya (aşağı) bakar */
+.side-top { --rot: 0deg; }
+.side-top .band { order: 10; }
+.side-top .sq-short, .side-top .sq-name { order: 1; }
+.side-top .sq-sub { order: 2; padding-bottom: 0.3cqw; }
+.side-top .face { padding-top: 1.3cqw; }
+.side-top .owner { top: 0; bottom: auto; }
+.side-top .mort { top: auto; bottom: 3cqw; }
+.side-top .tokens { bottom: 3cqw; }
 .side-right { --rot: -90deg; }
 .corner .face { width: 100%; height: 100%; left: 0; top: 0; transform: none; }
 .corner { background: #e6efe0; }
@@ -179,7 +187,17 @@ input[type='number'] { width: 100%; }
 .drawn-chance { background: #f6c27a; }
 .drawn-chest { background: #8fc5ea; }
 .dice { display: flex; gap: 2cqw; }
-.dice span { display: grid; place-items: center; width: 7.5cqw; height: 7.5cqw; background: #fff; border: 2px solid #222; border-radius: 1.4cqw; font-weight: 800; font-size: 4.4cqw; }
+.die { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 0.9cqw; width: 7.5cqw; height: 7.5cqw; background: #fff; border: 2px solid #222; border-radius: 1.4cqw; }
+.die i { display: block; }
+.die i.pip { width: 70%; height: 70%; margin: auto; border-radius: 50%; background: #1c1b18; }
+.die.rolling { animation: shake 0.14s linear infinite; }
+@keyframes shake {
+  0% { transform: rotate(-12deg) translateY(-2px); }
+  50% { transform: rotate(12deg) translateY(2px); }
+  100% { transform: rotate(-12deg) translateY(-2px); }
+}
+.token { transition: transform 0.12s ease-out; }
+@media (prefers-reduced-motion: reduce) { .die.rolling { animation: none; } }
 .turn-info { font-size: 2.2cqw; }
 .mini-log { display: none; list-style: none; margin: 0; padding: 0; font-size: 1.35cqw; color: #26412d; flex-direction: column; gap: 0.5cqw; }
 
@@ -211,3 +229,18 @@ button.tiny { padding: 2px 10px; font-size: 0.8rem; min-height: 28px; }
 .players li > button.tiny, .players li > .kick-confirm { grid-column: 2 / -1; justify-self: start; }
 
 .composer > .row { justify-content: space-between; align-items: center; }
+
+/* ---------- lobi ayarları ---------- */
+.settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* ---------- oyun sonu ---------- */
+.winner { text-align: center; align-items: center; border: 2px solid var(--accent); }
+.winner h2 { font-size: 1.5rem; margin: 0; }
+.trophy { font-size: 2.6rem; color: #e0a800; line-height: 1; animation: pop 0.6s ease-out; }
+@keyframes pop { 0% { transform: scale(0.2); opacity: 0; } 70% { transform: scale(1.25); } 100% { transform: scale(1); opacity: 1; } }
+.ranking { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 4px; }
+.ranking li { display: grid; grid-template-columns: 28px 14px 1fr auto; gap: 8px; align-items: center; text-align: left; padding: 4px 8px; border-radius: 8px; }
+.ranking li:first-child { background: color-mix(in srgb, #e0a800 18%, transparent); font-weight: 700; }
+.ranking .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.rank { font-variant-numeric: tabular-nums; }
+.sound-toggle { min-height: 36px; }

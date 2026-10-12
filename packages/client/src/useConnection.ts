@@ -25,6 +25,14 @@ export interface RoomState {
 type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const ROOM_KEY = 'monopoly:room';
+export interface StartSettings {
+  autoAuction: boolean;
+  startingCash?: number;
+  passGoBonus?: number;
+  jailFine?: number;
+  auctionSeconds?: number;
+}
+
 export const LAST_KEY = 'monopoly:last';
 
 function readSaved(): { code: string; name: string } | null {
@@ -183,7 +191,7 @@ export function useConnection() {
     notice,
     join,
     act: (action: ClientAction) => emitAck('game:action', action),
-    startGame: (autoAuction: boolean) => emitAck('game:start', { autoAuction }),
+    startGame: (settings: StartSettings) => emitAck('game:start', settings),
     sendChat: (text: string) => emitAck('chat:send', { text }),
     leave,
     kick: (playerId: string) => emitAck('room:kick', { playerId }),

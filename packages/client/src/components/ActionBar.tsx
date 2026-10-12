@@ -20,6 +20,61 @@ function useCountdown(endsAt: number | null): number {
   return endsAt ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : 0;
 }
 
+/** Oyuncunun toplam varlığı: nakit + arsa (ipotekliyse ipotek değeri kadar az) + ev/otel maliyeti. */
+function netWorth(game: GameState, id: string): number {
+  const p = game.players.find((x) => x.id === id);
+  if (!p || p.bankrupt) return 0;
+  let total = p.cash;
+  for (const prop of Object.values(game.properties)) {
+    if (prop.ownerId !== id) continue;
+    const sq = BOARD[prop.squareId]!;
+    if (!isOwnable(sq)) continue;
+    total += prop.mortgaged ? Math.ceil(sq.price / 2) : sq.price;
+    if (sq.kind === 'property') total += prop.houses * sq.houseCost;
+  }
+  return total;
+}
+
+function WinnerCard({ game, me }: { game: GameState; me: string }) {
+  const winner = game.players.find((p) => p.id === game.winnerId);
+  const order = [
+    ...(winner ? [winner.id] : []),
+    ...[...(game.eliminated ?? [])].reverse(),
+    ...game.players.filter((p) => p.id !== winner?.id && !(game.eliminated ?? []).includes(p.id)).map((p) => p.id),
+  ];
+  const owned = winner ? Object.values(game.properties).filter((p) => p.ownerId === winner.id) : [];
+  const buildings = owned.reduce((n, p) => n + p.houses, 0);
+  return (
+    <div className="card winner">
+      <div className="trophy" aria-hidden="true">★</div>
+      <h2>{winner?.id === me ? 'Kazandın!' : `${winner?.name ?? '?'} kazandı!`}</h2>
+      {winner && (
+        <p className="muted">
+          Nakit {money(winner.cash)} · {owned.length} arsa · {buildings} ev/otel · toplam varlık {money(netWorth(game, winner.id))} ·{' '}
+          {game.rollSeq ?? 0} zar atışı
+        </p>
+      )}
+      <ol className="ranking">
+        {order.map((id, i) => {
+          const p = game.players.find((x) => x.id === id)!;
+          return (
+            <li key={id}>
+              <span className="rank">{i + 1}.</span>
+              <i className="dot" style={{ background: p.color }} />
+              <span>
+                {p.name}
+                {id === me && ' (sen)'}
+              </span>
+              <span className="muted small">{i === 0 ? 'kazanan' : 'elendi'}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="muted small">Oda sahibi yeni oyun başlatabilir. Sol üstten ana menüye dönebilirsin.</p>
+    </div>
+  );
+}
+
 export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
   const player = game.players.find((p) => p.id === me);
   const current = game.players.find((p) => p.id === game.currentPlayerId)!;
@@ -64,13 +119,7 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
 
   switch (game.phase) {
     case 'finished': {
-      const winner = game.players.find((p) => p.id === game.winnerId);
-      return (
-        <div className="card winner">
-          <h2>{winner?.name} kazandı!</h2>
-          <p className="muted">Oyun bitti. Oda sahibi yeni oyun başlatabilir, istersen sol üstten ana menüye dönebilirsin.</p>
-        </div>
-      );
+      return <WinnerCard game={game} me={me} />;
     }
     case 'start-roll': {
       const group = game.startGroups.find((g) => g.length > 1) ?? [];

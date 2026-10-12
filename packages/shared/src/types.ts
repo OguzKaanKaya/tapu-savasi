@@ -149,6 +149,10 @@ export interface GameState {
   trade: Trade | null;
   capitulations: Capitulation[];
   nextCapId: number;
+  /** Her zar atışında artar (arayüz zar animasyonu için). */
+  rollSeq: number;
+  /** Elenme sırası (ilk elenen başta). */
+  eliminated: string[];
   winnerId: string | null;
   log: string[];
   /** Her değişiklikte artar. */

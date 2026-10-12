@@ -19,7 +19,13 @@ const joinSchema = z.object({
 });
 const chatSchema = z.object({ text: z.string().trim().min(1).max(300) });
 const kickSchema = z.object({ playerId: z.string().min(1).max(64) });
-const startSchema = z.object({ autoAuction: z.boolean() });
+const startSchema = z.object({
+  autoAuction: z.boolean(),
+  startingCash: z.number().int().min(100).max(100_000).optional(),
+  passGoBonus: z.number().int().min(0).max(10_000).optional(),
+  jailFine: z.number().int().min(0).max(10_000).optional(),
+  auctionSeconds: z.number().int().min(5).max(120).optional(),
+});
 
 type Ack = (r: unknown) => void;
 
@@ -233,7 +239,7 @@ export function createApp(options: AppOptions = {}): {
         room.code,
         session.playerId,
         here.map((p) => ({ id: p.id, name: p.name, color: p.color })),
-        { autoAuction: parsed.data.autoAuction },
+        Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined)),
         () => randomInt(0, 2 ** 30) / 2 ** 30,
       );
       syncAuctionTimer(room);

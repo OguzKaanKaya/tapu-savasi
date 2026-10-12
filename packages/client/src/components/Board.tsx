@@ -1,4 +1,5 @@
-import { BOARD, type GameState, type Square } from '@monopoly/shared';
+import { BOARD, type GameState, type Player, type Square } from '@monopoly/shared';
+import { useEffect, useRef, useState } from 'react';
 import { GROUP_COLORS, money } from '../theme';
 
 /** Kare numarasından ızgara konumu (satır, sütun; 1 tabanlı). 0 sağ altta, saat yönünde ilerler. */
@@ -41,11 +42,66 @@ interface Props {
   onSelect: (id: number) => void;
 }
 
+const STEP_MS = 140;
+
+/**
+ * Piyonları kare kare yürütür: ileriye 12 kareye kadar hareket adım adım gösterilir,
+ * hapse gitme ve uzak sıçramalar doğrudan yapılır.
+ */
+function useAnimatedPositions(players: Player[]): Record<string, number> {
+  const [pos, setPos] = useState<Record<string, number>>(() => Object.fromEntries(players.map((p) => [p.id, p.position])));
+  const targets = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    setPos((prev) => {
+      const next = { ...prev };
+      for (const p of players) {
+        const cur = prev[p.id];
+        if (cur === undefined || cur === p.position) {
+          next[p.id] = p.position;
+          delete targets.current[p.id];
+          continue;
+        }
+        const dist = (p.position - cur + 40) % 40;
+        const walk = dist > 0 && dist <= 12 && !(p.inJail && p.position === 10);
+        if (walk) targets.current[p.id] = p.position;
+        else {
+          next[p.id] = p.position;
+          delete targets.current[p.id];
+        }
+      }
+      return next;
+    });
+  }, [players]);
+
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      if (Object.keys(targets.current).length === 0) return;
+      setPos((prev) => {
+        const next = { ...prev };
+        for (const [id, to] of Object.entries(targets.current)) {
+          if (next[id] === to) {
+            delete targets.current[id];
+            continue;
+          }
+          next[id] = ((next[id] ?? to) + 1) % 40;
+        }
+        return next;
+      });
+    }, STEP_MS);
+    return () => window.clearInterval(t);
+  }, []);
+
+  return pos;
+}
+
 export function Board({ game, me, selected, onSelect }: Props) {
+  const shown = useAnimatedPositions(game.players);
   const playersBySquare = new Map<number, typeof game.players>();
   for (const p of game.players) {
     if (p.bankrupt) continue;
-    playersBySquare.set(p.position, [...(playersBySquare.get(p.position) ?? []), p]);
+    const at = shown[p.id] ?? p.position;
+    playersBySquare.set(at, [...(playersBySquare.get(at) ?? []), p]);
   }
   const ownerColor = (id: string | null) => game.players.find((p) => p.id === id)?.color;
 
@@ -118,12 +174,7 @@ function Dice({ game }: { game: GameState }) {
   return (
     <div className="center-inner">
       <div className="center-title">MONOPOLY</div>
-      {game.dice && (
-        <div className="dice" aria-label={`Zar: ${game.dice[0]} ve ${game.dice[1]}`}>
-          <span>{game.dice[0]}</span>
-          <span>{game.dice[1]}</span>
-        </div>
-      )}
+      {game.dice && <RollingDice dice={game.dice} seq={game.rollSeq ?? 0} />}
       {current && game.phase !== 'finished' && game.phase !== 'start-roll' && (
         <div className="turn-info">
           Sıra <b style={{ color: current.color }}>{current.name}</b>
@@ -140,6 +191,62 @@ function Dice({ game }: { game: GameState }) {
           <li key={`${game.version}-${i}`}>{l}</li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** Zar yüzündeki noktaların 3x3 ızgaradaki yerleri. */
+const PIPS: Record<number, number[]> = {
+  1: [4],
+  2: [0, 8],
+  3: [0, 4, 8],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8],
+};
+
+function Die({ value, rolling }: { value: number; rolling: boolean }) {
+  return (
+    <span className={`die${rolling ? ' rolling' : ''}`} aria-hidden="true">
+      {Array.from({ length: 9 }, (_, i) => (
+        <i key={i} className={PIPS[value]?.includes(i) ? 'pip' : ''} />
+      ))}
+    </span>
+  );
+}
+
+/** Yeni atışta yarım saniye zar döner, sonra gerçek sonuç görünür. */
+function RollingDice({ dice, seq }: { dice: [number, number]; seq: number }) {
+  const [face, setFace] = useState<[number, number]>(dice);
+  const [rolling, setRolling] = useState(false);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      setFace(dice);
+      return;
+    }
+    setRolling(true);
+    const spin = window.setInterval(
+      () => setFace([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]),
+      70,
+    );
+    const stop = window.setTimeout(() => {
+      window.clearInterval(spin);
+      setFace(dice);
+      setRolling(false);
+    }, 550);
+    return () => {
+      window.clearInterval(spin);
+      window.clearTimeout(stop);
+      setFace(dice);
+      setRolling(false);
+    };
+  }, [seq]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="dice" aria-label={`Zar: ${dice[0]} ve ${dice[1]}`}>
+      <Die value={face[0]} rolling={rolling} />
+      <Die value={face[1]} rolling={rolling} />
     </div>
   );
 }

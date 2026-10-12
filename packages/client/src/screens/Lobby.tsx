@@ -5,9 +5,25 @@ import { copyInvite } from '../invite';
 import { KickButton } from '../components/KickButton';
 import type { Connection } from '../useConnection';
 
+type SettingKey = 'startingCash' | 'passGoBonus' | 'jailFine' | 'auctionSeconds';
+const SETTING_FIELDS: { key: SettingKey; label: string; def: number; min: number; max: number }[] = [
+  { key: 'startingCash', label: 'Başlangıç parası', def: 1500, min: 100, max: 100000 },
+  { key: 'passGoBonus', label: 'Başlangıç maaşı', def: 200, min: 0, max: 10000 },
+  { key: 'jailFine', label: 'Hapis cezası', def: 50, min: 0, max: 10000 },
+  { key: 'auctionSeconds', label: 'Açık artırma süresi (sn)', def: 10, min: 5, max: 120 },
+];
+
 export function Lobby({ conn }: { conn: Connection }) {
   const { room, me } = conn;
   const [autoAuction, setAutoAuction] = useState(true);
+  const [values, setValues] = useState<Record<SettingKey, string>>(() =>
+    Object.fromEntries(SETTING_FIELDS.map((f) => [f.key, String(f.def)])) as Record<SettingKey, string>,
+  );
+  const bad = SETTING_FIELDS.find((f) => {
+    const n = Number(values[f.key]);
+    return !Number.isInteger(n) || n < f.min || n > f.max;
+  });
+  const invalid = bad ? `${bad.label}: ${bad.min} ile ${bad.max} arasında tam sayı olmalı` : '';
   if (!room) return null;
   const isHost = room.hostId === me;
   const online = room.players.filter((p) => p.connected).length;
@@ -51,11 +67,38 @@ export function Lobby({ conn }: { conn: Connection }) {
           Almayan arsa açık artırmaya çıksın (oyun başlayınca değişmez)
         </label>
         {isHost ? (
-          <button type="button" disabled={online < 2} onClick={() => conn.startGame(autoAuction)}>
-            {online < 2 ? 'En az 2 oyuncu gerekli' : 'Oyunu başlat'}
-          </button>
+          <>
+            <div className="settings-grid">
+              {SETTING_FIELDS.map((f) => (
+                <label key={f.key}>
+                  {f.label}
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={f.min}
+                    max={f.max}
+                    value={values[f.key]}
+                    onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+                  />
+                </label>
+              ))}
+            </div>
+            {invalid && <p className="error">{invalid}</p>}
+            <button
+              type="button"
+              disabled={online < 2 || !!invalid}
+              onClick={() =>
+                conn.startGame({
+                  autoAuction,
+                  ...Object.fromEntries(SETTING_FIELDS.map((f) => [f.key, Number(values[f.key])])),
+                })
+              }
+            >
+              {online < 2 ? 'En az 2 oyuncu gerekli' : 'Oyunu başlat'}
+            </button>
+          </>
         ) : (
-          <p className="muted">Oda sahibinin oyunu başlatması bekleniyor.</p>
+          <p className="muted">Oda sahibi ayarları seçip oyunu başlatacak.</p>
         )}
       </section>
 
