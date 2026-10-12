@@ -1,20 +1,47 @@
 import { useState } from 'react';
 import { getSavedName, saveName } from '../socket';
+import { LAST_KEY } from '../useConnection';
+
+function readLast(): string | null {
+  try {
+    const raw = localStorage.getItem(LAST_KEY);
+    const v = raw ? (JSON.parse(raw) as { code: string; at: number }) : null;
+    return v && Date.now() - v.at < 14 * 24 * 3600 * 1000 ? v.code : null;
+  } catch {
+    return null;
+  }
+}
 
 export function Home({ onJoin }: { onJoin: (code: string | null, name: string) => Promise<string | null> }) {
   const [name, setName] = useState(getSavedName);
   const [code, setCode] = useState(() => (new URLSearchParams(location.search).get('oda') ?? '').toUpperCase());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [last, setLast] = useState(readLast);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function go(roomCode: string) {
     if (!name.trim()) return setError('Takma adını yaz');
     saveName(name.trim());
+    setError('');
     setBusy(true);
-    const err = await onJoin(code.trim() ? code.trim().toUpperCase() : null, name.trim());
+    const err = await onJoin(roomCode.trim() ? roomCode.trim().toUpperCase() : null, name.trim());
     setBusy(false);
-    if (err) setError(err);
+    if (err) {
+      setError(err);
+      if (err === 'Oda bulunamadı') {
+        try {
+          localStorage.removeItem(LAST_KEY);
+        } catch {
+          /* önemli değil */
+        }
+        setLast(null);
+      }
+    }
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    void go(code);
   }
 
   return (
@@ -39,6 +66,14 @@ export function Home({ onJoin }: { onJoin: (code: string | null, name: string) =
         </button>
         {error && <p className="error">{error}</p>}
       </form>
+      {last && (
+        <section className="card">
+          <p className="muted">Son odan: <b>{last}</b></p>
+          <button type="button" className="secondary" disabled={busy} onClick={() => void go(last)}>
+            Son odaya geri dön
+          </button>
+        </section>
+      )}
     </main>
   );
 }

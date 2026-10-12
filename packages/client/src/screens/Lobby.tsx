@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Chat } from '../components/Chat';
+import { LeaveButton } from '../components/LeaveButton';
+import { copyInvite } from '../invite';
 import { KickButton } from '../components/KickButton';
 import type { Connection } from '../useConnection';
 
@@ -10,20 +12,13 @@ export function Lobby({ conn }: { conn: Connection }) {
   const isHost = room.hostId === me;
   const online = room.players.filter((p) => p.connected).length;
 
-  async function copyLink() {
-    const url = `${location.origin}/?oda=${room!.code}`;
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      window.prompt('Linki kopyala:', url);
-    }
-  }
 
   return (
     <main className="screen">
       <header className="bar">
         <h1>Oda {room.code}</h1>
-        <button type="button" onClick={copyLink}>Davet linkini kopyala</button>
+        <LeaveButton inProgress={false} onLeave={conn.leave} />
+        <button type="button" onClick={() => void copyInvite(room.code)}>Davet linkini kopyala</button>
       </header>
 
       <section className="card">

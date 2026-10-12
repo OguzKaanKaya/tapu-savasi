@@ -68,7 +68,7 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
       return (
         <div className="card winner">
           <h2>{winner?.name} kazandı!</h2>
-          <p className="muted">Oyun bitti. Oda sahibi yeni oyun başlatabilir.</p>
+          <p className="muted">Oyun bitti. Oda sahibi yeni oyun başlatabilir, istersen sol üstten ana menüye dönebilirsin.</p>
         </div>
       );
     }

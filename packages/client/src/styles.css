@@ -206,6 +206,8 @@ select { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(
 .row.small, .small { font-size: 0.85rem; }
 
 /* ---------- atma ---------- */
-button.tiny { padding: 2px 10px; font-size: 0.8rem; }
+button.tiny { padding: 2px 10px; font-size: 0.8rem; min-height: 28px; }
 .kick-confirm { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .players li > button.tiny, .players li > .kick-confirm { grid-column: 2 / -1; justify-self: start; }
+
+.composer > .row { justify-content: space-between; align-items: center; }

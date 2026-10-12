@@ -277,3 +277,25 @@ describe('kopan oyuncu ve atma', () => {
     await a2.io.close();
   });
 });
+
+describe('odadan çıkış', () => {
+  it('lobide çıkan oyuncu silinir, oda sahibi devredilir, boşalan oda silinir', async () => {
+    const a = await join('Ayşe', 'token-ayse-1111');
+    const b = await join('Can', 'token-can--2222', a.code);
+    await emit(a.socket, 'room:leave', {});
+    expect(app.rooms.get(a.code)!.players.map((p) => p.name)).toEqual(['Can']);
+    await emit(b.socket, 'room:leave', {});
+    expect(app.rooms.get(a.code)).toBeUndefined();
+  });
+
+  it('oyun sürerken çıkan oyuncu odadan silinmez, aynı kodla geri döner', async () => {
+    const { a, b, code } = await twoPlayerGame();
+    await emit(b.socket, 'room:leave', {});
+    const room = app.rooms.get(code)!;
+    expect(room.players.map((p) => p.name)).toEqual(['Ayşe', 'Can']);
+    expect(room.players[1]!.connected).toBe(false);
+    const back = await join('Can', 'token-can--2222', code);
+    expect(back.id).toBe(b.id);
+    expect(a.latest()).not.toBeNull();
+  });
+});

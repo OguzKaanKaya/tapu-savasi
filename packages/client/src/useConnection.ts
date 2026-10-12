@@ -25,6 +25,7 @@ export interface RoomState {
 type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const ROOM_KEY = 'monopoly:room';
+export const LAST_KEY = 'monopoly:last';
 
 function readSaved(): { code: string; name: string } | null {
   try {
@@ -133,6 +134,37 @@ export function useConnection() {
     }
   }, [room?.code, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Ana menüye dön: odadan çık, kayıtlı oda bilgisini sil. */
+  const leave = useCallback(() => {
+    const code = room?.code;
+    if (code) {
+      try {
+        localStorage.setItem(LAST_KEY, JSON.stringify({ code, at: Date.now() }));
+      } catch {
+        /* önemli değil */
+      }
+    }
+    socket.emit('room:leave', {}, () => undefined);
+    try {
+      sessionStorage.removeItem(ROOM_KEY);
+    } catch {
+      /* önemli değil */
+    }
+    setRoom(null);
+    setGame(null);
+    setMe(null);
+    if (location.search) history.replaceState(null, '', location.pathname);
+  }, [room?.code]);
+
+  // Tarayıcının geri tuşu (telefonda geri hareketi) ana menüye döner
+  useEffect(() => {
+    if (!room) return;
+    history.pushState({ room: true }, '');
+    const onPop = () => leave();
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [!!room]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const emitAck = useCallback(
     (event: string, payload: unknown) => {
       socket.emit(event, payload, (res: Ack) => {
@@ -153,6 +185,7 @@ export function useConnection() {
     act: (action: ClientAction) => emitAck('game:action', action),
     startGame: (autoAuction: boolean) => emitAck('game:start', { autoAuction }),
     sendChat: (text: string) => emitAck('chat:send', { text }),
+    leave,
     kick: (playerId: string) => emitAck('room:kick', { playerId }),
   };
 }

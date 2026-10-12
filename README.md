@@ -14,6 +14,7 @@ Arkadaşlarınla telefon ve bilgisayardan linkle oynayacağın Türkiye illeri t
 - İflas: oyuncu isteyince çalışır (ödenebiliyorsa borç ödenir + arsalar sahipsiz, ödenemiyorsa her şey alacaklıya). Doğum günü kartı çoklu borç açar.
 - Gönüllü iflas: borç yokken de her an (açık artırma hariç), uyarılı, her şey bankaya.
 - Kalıcı kayıt: tamam (odalar `DATA_DIR` klasörüne kaydedilir). Yayına alma: `DEPLOY.md`.
+- Ana menüye dön (geri tuşu dahil), davet linki, son odaya dön.
 - Kopan oyuncu: sırası gelince 60 sn geri sayım (DISCONNECT_SECONDS), süre bitince sıra geçer. Oda sahibi oyuncu atabilir (oyunda iflas kuralıyla elenir).
 
 ## Çalıştırma

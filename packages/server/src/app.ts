@@ -260,6 +260,40 @@ export function createApp(options: AppOptions = {}): {
       broadcastGame(room);
     });
 
+    /**
+     * Odadan çıkış (ana menüye dön). Lobi/oyun sonunda oyuncu odadan silinir (oda boşalırsa oda da silinir).
+     * Oyun sürüyorsa sadece bağlantı kopar; aynı kodla geri dönebilir.
+     */
+    socket.on('room:leave', (_raw, ack?: Ack) => {
+      if (!session) return ack?.({ ok: true });
+      const { code, playerId } = session;
+      session = null;
+      socket.data.playerId = undefined;
+      void socket.leave(code);
+      const room = rooms.get(code);
+      if (!room) return ack?.({ ok: true });
+      if (!room.game || room.game.phase === 'finished') {
+        room.players = room.players.filter((p) => p.id !== playerId);
+        if (room.players.filter((p) => !p.kicked).length === 0) {
+          if (room.auctionTimer) clearTimeout(room.auctionTimer);
+          if (room.turnTimer) clearTimeout(room.turnTimer);
+          rooms.delete(room.code);
+          store?.remove(room.code);
+          return ack?.({ ok: true });
+        }
+      } else {
+        rooms.disconnect(code, playerId);
+      }
+      syncTurnTimer(room);
+      touch(room);
+      ack?.({ ok: true });
+      broadcastRoom(room);
+      if (room.game) {
+        room.game.version += 1;
+        broadcastGame(room);
+      }
+    });
+
     /** Oda sahibi bir oyuncuyu atar: oyunda iflas ettirilir, odaya bir daha giremez. */
     socket.on('room:kick', async (raw, ack?: Ack) => {
       if (!session) return ack?.({ ok: false, error: 'Önce odaya katıl' });

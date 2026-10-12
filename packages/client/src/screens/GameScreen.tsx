@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { ActionBar } from '../components/ActionBar';
 import { Board } from '../components/Board';
 import { Chat } from '../components/Chat';
+import { copyInvite } from '../invite';
+import { LeaveButton } from '../components/LeaveButton';
 import { Log } from '../components/Log';
 import { PlayersPanel } from '../components/PlayersPanel';
 import { TradePanel } from '../components/TradePanel';
@@ -18,8 +20,12 @@ export function GameScreen({ conn }: { conn: Connection }) {
   return (
     <main className="screen wide">
       <header className="bar">
+        <LeaveButton inProgress={game.phase !== 'finished' && inGame} onLeave={conn.leave} />
         <h1>Oda {room.code}</h1>
         {!inGame && <span className="muted">İzleyici olarak izliyorsun</span>}
+        <button type="button" className="secondary" onClick={() => void copyInvite(room.code)}>
+          Davet linki
+        </button>
       </header>
       <div className="game">
         <div className="col-main">
