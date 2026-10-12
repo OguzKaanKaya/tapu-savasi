@@ -23,6 +23,7 @@ export interface NewPlayer {
   id: string;
   name: string;
   color: string;
+  pawn?: string;
 }
 
 export const MIN_PLAYERS = 2;
@@ -106,8 +107,34 @@ export function applyAction(prev: GameState, action: Action): ApplyResult {
 const LOG_LIMIT = 60;
 
 function log(state: GameState, msg: string) {
+  state.logKey = undefined;
+  state.logItems = undefined;
   state.log.push(msg);
   if (state.log.length > LOG_LIMIT) state.log.splice(0, state.log.length - LOG_LIMIT);
+}
+
+const lastLog = (state: GameState) => state.log[state.log.length - 1] ?? '';
+
+/** Son satıra ekler (aynı olayın devamı). */
+function appendLog(state: GameState, text: string) {
+  if (state.log.length === 0) return log(state, text.trim());
+  state.log[state.log.length - 1] += text;
+}
+
+/** Art arda gelen aynı tür olayları tek satırda toplar: "Oğuz ev yaptı: Kars, Sivas". */
+function logGroup(state: GameState, key: string, prefix: string, item: string) {
+  if (state.logKey === key && state.logItems && lastLog(state).startsWith(prefix)) {
+    state.logItems.push(item);
+    // Aynı öğe birden çok kez geçtiyse "Gaziantep (ev) ×2" diye say
+    const counts = new Map<string, number>();
+    for (const it of state.logItems) counts.set(it, (counts.get(it) ?? 0) + 1);
+    const parts = [...counts].map(([it, n]) => (n > 1 ? `${it} ×${n}` : it));
+    state.log[state.log.length - 1] = `${prefix}${parts.join(', ')}.`;
+    return;
+  }
+  log(state, `${prefix}${item}.`);
+  state.logKey = key;
+  state.logItems = [item];
 }
 
 function player(state: GameState, id: string): Player {
@@ -150,19 +177,27 @@ function charge(
   if (debtor.cash >= amount) {
     debtor.cash -= amount;
     if (creditorId) player(state, creditorId).cash += amount;
-    log(state, `${debtor.name} → ${creditorId ? player(state, creditorId).name : 'banka'}: ${amount} ödedi (${reason}).`);
+    const to = creditorId ? player(state, creditorId).name : 'bankaya';
+    const prev = lastLog(state);
+    const sameEvent =
+      prev.startsWith(debtor.name) &&
+      (prev.endsWith(`→ ${reason}`) || (reason.endsWith(' kartı') && prev.includes(`→ ${reason.replace(' kartı', '')}`)));
+    if (sameEvent) appendLog(state, ` (${to} ${amount} ödedi)`);
+    else log(state, `${debtor.name} → ${creditorId ? to : 'banka'}: ${amount} ödedi (${reason}).`);
     return true;
   }
   openDebt(state, { debtorId, creditorId, amount, reason });
   return false;
 }
 
-function sendToJail(state: GameState, p: Player) {
+function sendToJail(state: GameState, p: Player, reason?: string) {
   p.position = JAIL_POSITION;
   p.inJail = true;
   p.jailTurns = 0;
   state.extraRoll = false;
-  log(state, `${p.name} hapse gitti.`);
+  if (reason) log(state, `${p.name} hapse gitti (${reason}).`);
+  else if (lastLog(state).startsWith(p.name)) appendLog(state, ' Hapse gitti.');
+  else log(state, `${p.name} hapse gitti.`);
 }
 
 function nextTurn(state: GameState) {
@@ -200,12 +235,10 @@ function checkWinner(state: GameState): boolean {
 /** Piyonu ilerletir, Başlangıç maaşını verir ve geldiği kareyi uygular. */
 function moveBy(state: GameState, p: Player, steps: number) {
   const target = p.position + steps;
-  if (target >= BOARD_SIZE) {
-    p.cash += state.settings.passGoBonus;
-    log(state, `${p.name} Başlangıç'tan geçti, ${state.settings.passGoBonus} aldı.`);
-  }
+  const passedGo = target >= BOARD_SIZE;
+  if (passedGo) p.cash += state.settings.passGoBonus;
   p.position = target % BOARD_SIZE;
-  resolveSquare(state, p);
+  resolveSquare(state, p, { passedGo });
 }
 
 interface LandOpts {
@@ -213,11 +246,20 @@ interface LandOpts {
   stationX2?: boolean;
   /** Kartla gelinen şirkette kira zarın 10 katı. */
   utilityTen?: boolean;
+  /** Bu harekette Başlangıç'tan geçti (günlük için). */
+  passedGo?: boolean;
 }
 
 function resolveSquare(state: GameState, p: Player, opts: LandOpts = {}) {
   const sq = BOARD[p.position]!;
-  log(state, `${p.name} → ${sq.name}`);
+  const go = opts.passedGo
+    ? sq.kind === 'go'
+      ? ` (+${state.settings.passGoBonus})`
+      : ` (Başlangıç'tan geçti, +${state.settings.passGoBonus})`
+    : '';
+  const last = lastLog(state);
+  if (last.startsWith(`${p.name} `) && last.includes('zar attı') && !last.includes('→')) appendLog(state, ` → ${sq.name}${go}`);
+  else log(state, `${p.name} → ${sq.name}${go}`);
   switch (sq.kind) {
     case 'go':
     case 'jail':
@@ -265,7 +307,9 @@ function drawCard(state: GameState, p: Player, deck: DeckName): boolean {
   const e = card.effect;
   const title = deck === 'chance' ? 'Şans' : 'Kasa';
   state.lastCard = { deck, text: card.text, playerId: p.id };
-  log(state, `${title}: ${card.text}`);
+  const prev = lastLog(state);
+  if (prev.startsWith(p.name) && prev.includes(`→ ${title}`) && !prev.includes(`${title}:`)) appendLog(state, ` — ${card.text}`);
+  else log(state, `${title}: ${card.text}`);
   if (e.k === 'jailcard') {
     state.jailCardOut[deck] = true;
     p.jailCards += 1;
@@ -278,19 +322,17 @@ function drawCard(state: GameState, p: Player, deck: DeckName): boolean {
       p.cash += e.amount;
       return true;
     case 'pay':
-      return charge(state, p.id, null, e.amount, card.text);
+      return charge(state, p.id, null, e.amount, `${title} kartı`);
     case 'jailcard':
       return true;
     case 'jail':
       sendToJail(state, p);
       return true;
     case 'advance': {
-      if (e.to < p.position) {
-        p.cash += state.settings.passGoBonus;
-        log(state, `${p.name} Başlangıç'tan geçti, ${state.settings.passGoBonus} aldı.`);
-      }
+      const passedGo = e.to < p.position;
+      if (passedGo) p.cash += state.settings.passGoBonus;
       p.position = e.to;
-      resolveSquare(state, p);
+      resolveSquare(state, p, { passedGo });
       return false; // resolveSquare faz/ek işlemleri kendisi ayarlar
     }
     case 'back':
@@ -303,12 +345,10 @@ function drawCard(state: GameState, p: Player, deck: DeckName): boolean {
         pos = (pos + 1) % BOARD_SIZE;
         if (BOARD[pos]!.kind === e.what) break;
       }
-      if (pos < p.position) {
-        p.cash += state.settings.passGoBonus;
-        log(state, `${p.name} Başlangıç'tan geçti, ${state.settings.passGoBonus} aldı.`);
-      }
+      const passedGo = pos < p.position;
+      if (passedGo) p.cash += state.settings.passGoBonus;
       p.position = pos;
-      resolveSquare(state, p, e.what === 'station' ? { stationX2: true } : { utilityTen: true });
+      resolveSquare(state, p, e.what === 'station' ? { stationX2: true, passedGo } : { utilityTen: true, passedGo });
       return false;
     }
     case 'repairs': {
@@ -318,7 +358,7 @@ function drawCard(state: GameState, p: Player, deck: DeckName): boolean {
         total += prop.houses === 5 ? e.hotel : prop.houses * e.house;
       }
       if (total === 0) return true;
-      return charge(state, p.id, null, total, card.text);
+      return charge(state, p.id, null, total, `${title} kartı`);
     }
     case 'payEach': {
       const others = activePlayers(state).filter((o) => o.id !== p.id);
@@ -347,7 +387,7 @@ function drawCard(state: GameState, p: Player, deck: DeckName): boolean {
           p.cash += e.amount;
         } else {
           owing = true;
-          openDebt(state, { debtorId: o.id, creditorId: p.id, amount: e.amount, reason: card.text });
+          openDebt(state, { debtorId: o.id, creditorId: p.id, amount: e.amount, reason: `${title} kartı` });
         }
       }
       return !owing;
@@ -483,8 +523,7 @@ function roll(state: GameState, playerId: string, dice: [number, number]): strin
   log(state, `${p.name} zar attı: ${dice[0]} + ${dice[1]}${isDouble ? ' (çift)' : ''}`);
 
   if (isDouble && state.doublesCount >= 3) {
-    log(state, 'Üst üste üçüncü çift: hareket etmeden hapse.');
-    sendToJail(state, p);
+    sendToJail(state, p, 'üst üste üçüncü çift');
     state.phase = 'end-turn';
     return null;
   }
@@ -545,7 +584,6 @@ function bid(state: GameState, playerId: string, amount: number): string | null 
   auc.highBidderId = playerId;
   (auc.bids ??= []).push({ playerId, amount });
   if (auc.bids.length > 30) auc.bids.shift();
-  log(state, `${p.name} ${amount} teklif etti.`);
   return null;
 }
 
@@ -579,7 +617,6 @@ function skipTurn(state: GameState): string | null {
       nextTurn(state);
       return null;
     case 'decision':
-      log(state, `${p.name} bağlantısı koptuğu için arsayı almadı.`);
       return decline(state, p.id);
     default:
       return 'Bu fazda sıra geçirilemez';
@@ -592,8 +629,7 @@ function kick(state: GameState, targetId: string): string | null {
   if (state.phase === 'auction') return 'Açık artırma bitince atabilirsin';
   const p = player(state, targetId);
   if (p.bankrupt) return 'Oyuncu zaten elenmiş';
-  log(state, `${p.name} odadan atıldı.`);
-  return declareBankruptcy(state, targetId);
+  return declareBankruptcy(state, targetId, true);
 }
 
 /** Oyuncu kendi arsasını açık artırmaya çıkarır (kendi turunda). */
@@ -661,20 +697,20 @@ function jailRoll(state: GameState, playerId: string, dice: [number, number]): s
   state.dice = dice;
   state.rollSeq = (state.rollSeq ?? 0) + 1;
   const sum = dice[0] + dice[1];
-  log(state, `${p.name} hapisteyken zar attı: ${dice[0]} + ${dice[1]}`);
+  log(state, `${p.name} hapiste zar attı: ${dice[0]} + ${dice[1]}`);
 
   if (dice[0] === dice[1]) {
     p.inJail = false;
     p.jailTurns = 0;
     state.extraRoll = false; // çiftle çıkınca ek zar yok
-    log(state, `${p.name} çift atıp hapisten çıktı.`);
+    appendLog(state, ', çift geldi ve hapisten çıktı');
     moveBy(state, p, sum);
     return null;
   }
 
   p.jailTurns += 1;
   if (p.jailTurns < 3) {
-    log(state, `${p.name} hapiste kaldı (${p.jailTurns}. deneme).`);
+    appendLog(state, `, çıkamadı (${p.jailTurns}/3).`);
     state.phase = 'end-turn';
     return null;
   }
@@ -711,7 +747,7 @@ function buildHouse(state: GameState, playerId: string, squareId: number): strin
   p.cash -= sq.houseCost;
   prop.houses += 1;
   state.builtThisTurn.push(squareId);
-  log(state, `${p.name}, ${sq.name} arsasına ${prop.houses === 5 ? 'otel' : 'ev'} yaptı.`);
+  logGroup(state, `${p.id}:build`, `${p.name} yapı kurdu: `, `${sq.name} (${prop.houses === 5 ? 'otel' : `${prop.houses}. ev`})`);
   return null;
 }
 
@@ -729,7 +765,7 @@ function sellHouse(state: GameState, playerId: string, squareId: number): string
   const was = prop.houses;
   prop.houses -= 1;
   p.cash += Math.floor(sq.houseCost / 2);
-  log(state, `${p.name}, ${sq.name} arsasından ${was === 5 ? 'oteli' : 'evi'} sattı.`);
+  logGroup(state, `${p.id}:sell`, `${p.name} yapı sattı: `, `${sq.name} (${was === 5 ? 'otel' : 'ev'})`);
   return null;
 }
 
@@ -755,7 +791,7 @@ function setMortgage(
     }
     prop.mortgaged = true;
     p.cash += value;
-    log(state, `${p.name}, ${sq.name} arsasını ipotek etti (+${value}).`);
+    logGroup(state, `${p.id}:mortgage`, `${p.name} ipotek etti: `, `${sq.name} (+${value})`);
     return null;
   }
 
@@ -765,7 +801,7 @@ function setMortgage(
   if (p.cash < cost) return 'Paran yetmiyor';
   p.cash -= cost;
   prop.mortgaged = false;
-  log(state, `${p.name}, ${sq.name} ipoteğini ${cost} ödeyerek kaldırdı.`);
+  logGroup(state, `${p.id}:unmortgage`, `${p.name} ipotek kaldırdı: `, `${sq.name} (−${cost})`);
   return null;
 }
 
@@ -845,7 +881,7 @@ function liquidationValue(state: GameState, p: Player): number {
 }
 
 /** Borcu olmayan oyuncunun gönüllü iflası: her şey (para, arsa, bina, kart) bankaya gider. */
-function resign(state: GameState, playerId: string): string | null {
+function resign(state: GameState, playerId: string, kicked = false): string | null {
   if (['lobby', 'start-roll', 'finished'].includes(state.phase)) return 'Şu an iflas edilemez';
   if (state.phase === 'auction') return 'Açık artırma bitince iflas edebilirsin';
   const p = player(state, playerId);
@@ -865,7 +901,7 @@ function resign(state: GameState, playerId: string): string | null {
   state.capitulations = state.capitulations.filter((c) => c.holderId !== p.id && c.grantorId !== p.id);
   if (state.trade && (state.trade.fromId === p.id || state.trade.toId === p.id)) voidTrade(state);
   state.debts = state.debts.filter((d) => d.creditorId !== p.id);
-  log(state, `${p.name} iflas etmeyi seçti, her şeyi bankaya gitti.`);
+  log(state, kicked ? `${p.name} odadan atıldı, her şeyi bankaya gitti.` : `${p.name} iflas etmeyi seçti, her şeyi bankaya gitti.`);
   if (checkWinner(state)) return null;
   if (p.id === state.currentPlayerId) {
     state.pendingMove = null;
@@ -883,9 +919,9 @@ function resign(state: GameState, playerId: string): string | null {
  * - Her şey paraya çevrilince borç ödenebiliyorsa: borç ödenir, artan para bankaya gider, arsalar sahipsiz kalır.
  * - Ödenemiyorsa: tüm para ve (ipotekli) arsalar alacaklıya geçer. Banka ya da bölüşülen borçta arsalar bankaya döner.
  */
-function declareBankruptcy(state: GameState, playerId: string): string | null {
+function declareBankruptcy(state: GameState, playerId: string, kicked = false): string | null {
   const debt = debtOf(state, playerId);
-  if (!debt) return resign(state, playerId);
+  if (!debt) return resign(state, playerId, kicked);
   if (state.phase !== 'debt') return 'İflas edecek bir borç yok';
   const p = player(state, playerId);
   const creditor = debt.creditorId && !debt.splitAmong?.length ? player(state, debt.creditorId) : null;
@@ -931,7 +967,7 @@ function declareBankruptcy(state: GameState, playerId: string): string | null {
   if (state.trade && (state.trade.fromId === p.id || state.trade.toId === p.id)) voidTrade(state);
   // Alacaklısı iflas eden oyuncunun diğer borçları da düşer
   state.debts = state.debts.filter((d) => d !== debt && d.creditorId !== p.id);
-  log(state, `${p.name} iflas etti.`);
+  log(state, kicked ? `${p.name} odadan atıldı ve iflas etti.` : `${p.name} iflas etti.`);
 
   if (checkWinner(state)) return null;
   if (p.id === state.currentPlayerId) {
@@ -999,10 +1035,10 @@ function openDebt(state: GameState, debt: GameState['debts'][number]) {
     log(state, 'Borç başladığı için bekleyen takas iptal edildi.');
   }
   const p = player(state, debt.debtorId);
-  log(
-    state,
-    `${p.name} → ${creditorLabel(state, debt)}: ${debt.amount} ödemesi gerekiyor (${debt.reason})${p.cash < debt.amount ? ', parası yetmiyor' : ''}.`,
-  );
+  // Parası yetiyorsa ayrı satır yok: ödeyince "ödedi" satırı yazılır
+  if (p.cash < debt.amount) {
+    log(state, `${p.name} → ${creditorLabel(state, debt)}: ${debt.amount} ödemesi gerekiyor (${debt.reason}), parası yetmiyor.`);
+  }
 }
 
 const emptyBundle = (b: TradeBundle) =>

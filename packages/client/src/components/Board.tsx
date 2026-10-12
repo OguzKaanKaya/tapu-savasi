@@ -2,6 +2,7 @@ import { BOARD, type GameState, type Player, type Square } from '@monopoly/share
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GROUP_COLORS, money } from '../theme';
 import { Buildings } from './Buildings';
+import { Pawn } from './Pawn';
 import { LogLine } from './LogLine';
 
 /** Kare numarasından ızgara konumu (satır, sütun; 1 tabanlı). 0 sağ altta, saat yönünde ilerler. */
@@ -146,24 +147,15 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade }: Prop
             )}
             {text.short && <span className="sq-short">{text.short}</span>}
             <span className={`sq-name${Math.max(...text.name.split(' ').map((w) => w.length)) > 7 ? ' long' : ''}`}>{text.name}</span>
-            {ownerP ? (
-              <span className="sq-sub owner-chip" title={ownerP.name}>
-                {ownerP.name.slice(0, 1).toLocaleUpperCase('tr')}
-              </span>
-            ) : (
-              text.sub && <span className="sq-sub">{text.sub}</span>
-            )}
+            {text.sub && <span className="sq-sub">{text.sub}</span>}
             {prop?.mortgaged && <span className="mort">İP</span>}
             {owner && <span className="owner" style={{ background: owner }} />}
             {here.length > 0 && (
               <span className="tokens">
                 {here.map((p) => (
-                  <i
-                    key={p.id}
-                    className={['token', p.id === game.currentPlayerId ? 'active' : '', p.id === me ? 'me' : ''].join(' ')}
-                    style={{ background: p.color }}
-                    title={p.name}
-                  />
+                  <span key={p.id} className={`token-wrap${p.id === game.currentPlayerId ? ' active' : ''}`}>
+                    <Pawn pawn={p.pawn} color={p.color} title={p.name} />
+                  </span>
                 ))}
               </span>
             )}

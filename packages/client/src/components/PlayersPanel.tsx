@@ -2,6 +2,7 @@ import type { GameState } from '@monopoly/shared';
 import { useEffect, useState } from 'react';
 import { money } from '../theme';
 import { KickButton } from './KickButton';
+import { Pawn } from './Pawn';
 
 interface Props {
   game: GameState;
@@ -39,7 +40,9 @@ export function PlayersPanel({ game, me, hostId, turnSkipEndsAt, onKick }: Props
           const props = Object.values(game.properties).filter((x) => x.ownerId === p.id).length;
           return (
             <li key={p.id} className={[p.bankrupt ? 'out' : '', p.id === game.currentPlayerId ? 'turn' : ''].join(' ')}>
-              <i className="avatar" style={{ background: p.color }}>{p.name.slice(0, 1).toLocaleUpperCase('tr')}</i>
+              <i className="pawn-badge" style={{ ['--pc' as string]: p.color }}>
+                <Pawn pawn={p.pawn} color={p.color} size={20} />
+              </i>
               <span className="pname">
                 {p.name}
                 {p.id === me && ' (sen)'}

@@ -31,8 +31,8 @@ export function GameScreen({ conn }: { conn: Connection }) {
   const action = me ? <ActionBar game={game} me={me} auctionEndsAt={conn.auctionEndsAt} act={conn.act} /> : null;
   const newGame =
     game.phase === 'finished' && room.hostId === me ? (
-      <button type="button" onClick={() => conn.startGame(game.settings)}>
-        Yeni oyun başlat
+      <button type="button" onClick={conn.resetRoom}>
+        Yeni oyun (herkes lobiye döner)
       </button>
     ) : null;
 

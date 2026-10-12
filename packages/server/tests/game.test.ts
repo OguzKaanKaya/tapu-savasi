@@ -299,3 +299,25 @@ describe('odadan çıkış', () => {
     expect(a.latest()).not.toBeNull();
   });
 });
+
+describe('lobi: piyon ve hazır', () => {
+  it('herkes farklı piyon alır, herkes hazır olunca oyun ayarlarla başlar', async () => {
+    const a = await join('Ayşe', 'token-ayse-lobby1');
+    const b = await join('Can', 'token-can--lobby2', a.code);
+    const room = app.rooms.get(a.code)!;
+    expect(room.players[0]!.pawn).not.toBe(room.players[1]!.pawn);
+    const taken = await emit<{ ok: boolean }>(b.socket, 'room:pawn', { pawn: room.players[0]!.pawn });
+    expect(taken.ok).toBe(false);
+    expect((await emit<{ ok: boolean }>(b.socket, 'room:pawn', { pawn: 'rocket' })).ok).toBe(true);
+    expect((await emit<{ ok: boolean }>(b.socket, 'room:settings', { autoAuction: false, startingCash: 999, passGoBonus: 100, jailFine: 20, auctionSeconds: 8 })).ok).toBe(false);
+    expect((await emit<{ ok: boolean }>(a.socket, 'room:settings', { autoAuction: false, startingCash: 999, passGoBonus: 100, jailFine: 20, auctionSeconds: 8 })).ok).toBe(true);
+    await emit(a.socket, 'room:ready', { ready: true });
+    expect(room.game).toBeNull();
+    await emit(b.socket, 'room:ready', { ready: true });
+    await waitFor(() => a.latest() !== null);
+    const g = a.latest()!;
+    expect(g.settings.startingCash).toBe(999);
+    expect(g.settings.autoAuction).toBe(false);
+    expect(g.players.find((p) => p.name === 'Can')!.pawn).toBe('rocket');
+  });
+});

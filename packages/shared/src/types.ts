@@ -85,6 +85,8 @@ export interface Player {
   id: string;
   name: string;
   color: string;
+  /** Seçilen piyon (PAWNS içinden) */
+  pawn?: string;
   cash: number;
   position: number;
   inJail: boolean;
@@ -165,6 +167,9 @@ export interface GameState {
   rollSeq: number;
   /** Elenme sırası (ilk elenen başta). */
   eliminated: string[];
+  /** Günlükte art arda aynı tür olayları tek satırda toplamak için (iç kullanım). */
+  logKey?: string;
+  logItems?: string[];
   winnerId: string | null;
   log: string[];
   /** Her değişiklikte artar. */

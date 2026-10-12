@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { GameState } from '@monopoly/shared';
+import { PAWNS, type GameState } from '@monopoly/shared';
 
 export interface RoomPlayer {
   /** Kalıcı oyuncu kimliği (tarayıcıdaki token'dan türetilir, soket kimliği değil). */
@@ -9,7 +9,28 @@ export interface RoomPlayer {
   connected: boolean;
   /** Oda sahibi tarafından atıldı; tekrar giremez. */
   kicked?: boolean;
+  /** Lobide seçilen piyon */
+  pawn: string;
+  /** Lobide "hazırım" dedi mi */
+  ready: boolean;
 }
+
+/** Lobide oda sahibinin seçtiği ayarlar (herkes görür). */
+export interface LobbySettings {
+  autoAuction: boolean;
+  startingCash: number;
+  passGoBonus: number;
+  jailFine: number;
+  auctionSeconds: number;
+}
+
+export const DEFAULT_LOBBY_SETTINGS: LobbySettings = {
+  autoAuction: true,
+  startingCash: 1500,
+  passGoBonus: 200,
+  jailFine: 50,
+  auctionSeconds: 10,
+};
 
 export interface ChatMessage {
   id: number;
@@ -23,6 +44,7 @@ export interface Room {
   players: RoomPlayer[];
   chat: ChatMessage[];
   game: GameState | null;
+  settings: LobbySettings;
   /** Açık artırma geri sayımı */
   auctionTimer: ReturnType<typeof setTimeout> | null;
   auctionKey: string | null;
@@ -60,10 +82,18 @@ export class RoomStore {
   }
 
   /** Diskten okunan odayı belleğe koyar; kimse bağlı değildir. */
-  restore(data: { code: string; players: Room['players']; chat: Room['chat']; game: Room['game']; savedAt: number }): Room {
+  restore(data: {
+    code: string;
+    players: Room['players'];
+    chat: Room['chat'];
+    game: Room['game'];
+    settings?: LobbySettings;
+    savedAt: number;
+  }): Room {
     const room: Room = {
       code: data.code,
-      players: data.players.map((p) => ({ ...p, connected: false })),
+      players: data.players.map((p, i) => ({ ...p, pawn: p.pawn ?? PAWNS[i % PAWNS.length]!, ready: false, connected: false })),
+      settings: { ...DEFAULT_LOBBY_SETTINGS, ...data.settings },
       chat: data.chat,
       game: data.game,
       auctionTimer: null,
@@ -97,6 +127,7 @@ export class RoomStore {
       players: [],
       chat: [],
       game: null,
+      settings: { ...DEFAULT_LOBBY_SETTINGS },
       auctionTimer: null,
       auctionKey: null,
       auctionEndsAt: null,
@@ -122,7 +153,8 @@ export class RoomStore {
     } else {
       if (room.players.filter((p) => !p.kicked).length >= MAX_ROOM_PLAYERS) return { error: 'Oda dolu' };
       const color = PLAYER_COLORS.find((c) => !room.players.some((p) => p.color === c)) ?? PLAYER_COLORS[0]!;
-      player = { id: playerId, name, color, connected: true };
+      const pawn = PAWNS.find((pw) => !room.players.some((p) => !p.kicked && p.pawn === pw)) ?? PAWNS[0];
+      player = { id: playerId, name, color, connected: true, pawn, ready: false };
       room.players.push(player);
     }
     setGameConnected(room, playerId, true);

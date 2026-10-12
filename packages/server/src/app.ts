@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { createServer, type Server as HttpServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyAction, createGame } from '@monopoly/shared';
+import { PAWNS, applyAction, createGame } from '@monopoly/shared';
 import express from 'express';
 import { Server } from 'socket.io';
 import { z } from 'zod';
@@ -19,6 +19,15 @@ const joinSchema = z.object({
 });
 const chatSchema = z.object({ text: z.string().trim().min(1).max(300) });
 const kickSchema = z.object({ playerId: z.string().min(1).max(64) });
+const pawnSchema = z.object({ pawn: z.enum(PAWNS) });
+const readySchema = z.object({ ready: z.boolean() });
+const settingsSchema = z.object({
+  autoAuction: z.boolean(),
+  startingCash: z.number().int().min(100).max(100_000),
+  passGoBonus: z.number().int().min(0).max(10_000),
+  jailFine: z.number().int().min(0).max(10_000),
+  auctionSeconds: z.number().int().min(5).max(120),
+});
 const startSchema = z.object({
   autoAuction: z.boolean(),
   startingCash: z.number().int().min(100).max(100_000).optional(),
@@ -35,7 +44,10 @@ const idFromToken = (token: string) => createHash('sha256').update(token).digest
 const publicRoom = (room: Room) => ({
   code: room.code,
   hostId: hostOf(room)?.id ?? null,
-  players: room.players.filter((p) => !p.kicked).map((p) => ({ id: p.id, name: p.name, color: p.color, connected: p.connected })),
+  players: room.players
+    .filter((p) => !p.kicked)
+    .map((p) => ({ id: p.id, name: p.name, color: p.color, connected: p.connected, pawn: p.pawn, ready: p.ready })),
+  settings: room.settings,
   chat: room.chat,
 });
 
@@ -170,6 +182,27 @@ export function createApp(options: AppOptions = {}): {
     room.turnTimer.unref?.();
   }
 
+  /** Lobide bağlı herkes (en az 2 kişi) hazırsa oyunu oda ayarlarıyla başlatır. */
+  function tryAutoStart(room: Room) {
+    if (room.game) return;
+    const here = room.players.filter((p) => p.connected && !p.kicked);
+    if (here.length < 2 || !here.every((p) => p.ready)) return;
+    const host = hostOf(room);
+    room.game = createGame(
+      room.code,
+      host?.id ?? here[0]!.id,
+      here.map((p) => ({ id: p.id, name: p.name, color: p.color, pawn: p.pawn })),
+      room.settings,
+      () => randomInt(0, 2 ** 30) / 2 ** 30,
+    );
+    for (const p of room.players) p.ready = false;
+    syncAuctionTimer(room);
+    syncTurnTimer(room);
+    touch(room);
+    broadcastRoom(room);
+    broadcastGame(room);
+  }
+
   // Açılışta kayıtlı odaları geri yükle; açık artırma sürüyorsa geri sayımı yeniden başlat.
   if (store) {
     for (const saved of store.loadAll()) syncAuctionTimer(rooms.restore(saved));
@@ -238,7 +271,7 @@ export function createApp(options: AppOptions = {}): {
       room.game = createGame(
         room.code,
         session.playerId,
-        here.map((p) => ({ id: p.id, name: p.name, color: p.color })),
+        here.map((p) => ({ id: p.id, name: p.name, color: p.color, pawn: p.pawn })),
         Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined)),
         () => randomInt(0, 2 ** 30) / 2 ** 30,
       );
@@ -298,6 +331,69 @@ export function createApp(options: AppOptions = {}): {
         room.game.version += 1;
         broadcastGame(room);
       }
+          });
+
+    /** Lobide piyon seçimi (herkes farklı piyon). */
+    socket.on('room:pawn', (raw, ack?: Ack) => {
+      const room = session ? rooms.get(session.code) : undefined;
+      const me = room?.players.find((p) => p.id === session?.playerId);
+      if (!room || !me) return ack?.({ ok: false, error: 'Önce odaya katıl' });
+      if (room.game) return ack?.({ ok: false, error: 'Oyun başladı, piyon değişmez' });
+      const parsed = pawnSchema.safeParse(raw);
+      if (!parsed.success) return ack?.({ ok: false, error: 'Geçersiz piyon' });
+      if (room.players.some((p) => p.id !== me.id && !p.kicked && p.pawn === parsed.data.pawn)) {
+        return ack?.({ ok: false, error: 'Bu piyonu başkası seçti' });
+      }
+      me.pawn = parsed.data.pawn;
+      touch(room);
+      ack?.({ ok: true });
+      broadcastRoom(room);
+    });
+
+    /** Hazırım / hazır değilim. Herkes hazır olunca oyun başlar. */
+    socket.on('room:ready', (raw, ack?: Ack) => {
+      const room = session ? rooms.get(session.code) : undefined;
+      const me = room?.players.find((p) => p.id === session?.playerId);
+      if (!room || !me) return ack?.({ ok: false, error: 'Önce odaya katıl' });
+      if (room.game) return ack?.({ ok: false, error: 'Oyun zaten başladı' });
+      const parsed = readySchema.safeParse(raw);
+      if (!parsed.success) return ack?.({ ok: false, error: 'Geçersiz istek' });
+      me.ready = parsed.data.ready;
+      touch(room);
+      ack?.({ ok: true });
+      broadcastRoom(room);
+      tryAutoStart(room);
+    });
+
+    /** Oda sahibi lobide oyun ayarlarını değiştirir (diğerlerinin hazır durumu sıfırlanır). */
+    socket.on('room:settings', (raw, ack?: Ack) => {
+      const room = session ? rooms.get(session.code) : undefined;
+      if (!room) return ack?.({ ok: false, error: 'Önce odaya katıl' });
+      if (hostOf(room)?.id !== session!.playerId) return ack?.({ ok: false, error: 'Ayarları sadece oda sahibi değiştirir' });
+      if (room.game) return ack?.({ ok: false, error: 'Oyun başladı, ayarlar değişmez' });
+      const parsed = settingsSchema.safeParse(raw);
+      if (!parsed.success) return ack?.({ ok: false, error: 'Geçersiz ayar' });
+      room.settings = parsed.data;
+      for (const p of room.players) if (p.id !== session!.playerId) p.ready = false;
+      touch(room);
+      ack?.({ ok: true });
+      broadcastRoom(room);
+    });
+
+    /** Oyun bitince oda sahibi herkesi lobiye döndürür (yeni oyun için hazır verilir). */
+    socket.on('room:reset', (_raw, ack?: Ack) => {
+      const room = session ? rooms.get(session.code) : undefined;
+      if (!room) return ack?.({ ok: false, error: 'Önce odaya katıl' });
+      if (hostOf(room)?.id !== session!.playerId) return ack?.({ ok: false, error: 'Sadece oda sahibi' });
+      if (room.game && room.game.phase !== 'finished') return ack?.({ ok: false, error: 'Oyun bitmedi' });
+      room.game = null;
+      for (const p of room.players) p.ready = false;
+      syncAuctionTimer(room);
+      syncTurnTimer(room);
+      touch(room);
+      ack?.({ ok: true });
+      broadcastRoom(room);
+      broadcastGame(room);
     });
 
     /** Oda sahibi bir oyuncuyu atar: oyunda iflas ettirilir, odaya bir daha giremez. */

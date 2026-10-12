@@ -8,6 +8,16 @@ export interface RoomPlayer {
   name: string;
   color: string;
   connected: boolean;
+  pawn: string;
+  ready: boolean;
+}
+
+export interface LobbySettings {
+  autoAuction: boolean;
+  startingCash: number;
+  passGoBonus: number;
+  jailFine: number;
+  auctionSeconds: number;
 }
 export interface ChatMessage {
   id: number;
@@ -20,6 +30,7 @@ export interface RoomState {
   hostId: string | null;
   players: RoomPlayer[];
   chat: ChatMessage[];
+  settings: LobbySettings;
 }
 
 type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -194,6 +205,10 @@ export function useConnection() {
     startGame: (settings: StartSettings) => emitAck('game:start', settings),
     sendChat: (text: string) => emitAck('chat:send', { text }),
     leave,
+    setPawn: (pawn: string) => emitAck('room:pawn', { pawn }),
+    setReady: (ready: boolean) => emitAck('room:ready', { ready }),
+    setSettings: (s: LobbySettings) => emitAck('room:settings', s),
+    resetRoom: () => emitAck('room:reset', {}),
     kick: (playerId: string) => emitAck('room:kick', { playerId }),
   };
 }

@@ -8,6 +8,7 @@ export interface SavedRoom {
   players: Room['players'];
   chat: Room['chat'];
   game: Room['game'];
+  settings?: Room['settings'];
   savedAt: number;
 }
 
@@ -46,6 +47,7 @@ export class Persistence {
         players: room.players,
         chat: room.chat,
         game: room.game,
+        settings: room.settings,
         savedAt: Date.now(),
       };
       const tmp = `${this.file(room.code)}.tmp`;

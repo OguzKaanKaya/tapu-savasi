@@ -2,6 +2,7 @@ import { BOARD, type GameState } from '@monopoly/shared';
 import { useEffect, useState } from 'react';
 import { check, type ClientAction } from '../legal';
 import { money } from '../theme';
+import { Pawn } from './Pawn';
 import { PropertyCard } from './PropertyCard';
 
 interface Props {
@@ -56,8 +57,8 @@ export function AuctionModal({ game, me, auctionEndsAt, act }: Props) {
             <div className="auction-current">
               {leader ? (
                 <>
-                  <i className="avatar big" style={{ background: leader.color }}>
-                    {leader.name.slice(0, 1).toLocaleUpperCase('tr')}
+                  <i className="pawn-badge big" style={{ ['--pc' as string]: leader.color }}>
+                    <Pawn pawn={leader.pawn} color={leader.color} size={34} />
                   </i>
                   <span className="amount">{money(auc.highBid)}</span>
                 </>

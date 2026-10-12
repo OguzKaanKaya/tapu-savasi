@@ -19,6 +19,7 @@ Arkadaşlarınla telefon ve bilgisayardan linkle oynayacağın Türkiye illeri t
 - Ev kuralı zar: bir çiftten sonra çift gelme olasılığı %20, iki çiftten sonra %30 (sunucu atar, `rollFor`).
 - Günlük: borçlarda kime ödendiği yazar; takas satırları tıklanınca takasın ayrıntısı açılır.
 - Takas penceresi: renkli arsa kartları, kapitülasyon seçicisi, özet. Evler/otel tahtada simgeyle gösterilir.
+- Lobi: 10 piyon (şapka, uçak, araba, gemi, roket, taç, kedi, şemsiye, kupa, elmas), herkes farklı seçer; ayarları oda sahibi belirler; herkes "Hazırım" deyince oyun kendiliğinden başlar. Oyun bitince oda sahibi herkesi lobiye döndürür.
 - Cila: piyonlar kare kare yürür, zar animasyonu, sesler (kapatılabilir), sıra sana gelince titreşim, kazanan ekranı ve sıralama, lobide oyun ayarları (başlangıç parası, maaş, hapis cezası, açık artırma süresi). Üst sıradaki arsa adları düz okunur.
 - Kopan oyuncu: sırası gelince 60 sn geri sayım (DISCONNECT_SECONDS), süre bitince sıra geçer. Oda sahibi oyuncu atabilir (oyunda iflas kuralıyla elenir).
 

@@ -518,3 +518,42 @@ h1 { letter-spacing: 0.01em; }
 .swap-arrow { align-self: center; font-size: 1.4rem; color: var(--accent-2); }
 @media (max-width: 560px) { .trade-summary { grid-template-columns: 1fr; } .swap-arrow { justify-self: center; transform: rotate(90deg); } }
 .trade-offer .bundle { margin-left: 2px; }
+
+/* =================== piyonlar =================== */
+.pawn { display: block; overflow: visible; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.6)); }
+.pawn-body > * { fill: var(--pawn); stroke: #fff; stroke-width: 1.1; stroke-linejoin: round; paint-order: stroke; }
+.pawn-body .pawn-dark { fill: #1c1830; stroke: none; }
+.pawn-body .pawn-light { fill: #fff; opacity: 0.85; stroke: none; }
+.pawn-body .pawn-flame { fill: #ffb44d; stroke: none; }
+.pawn-body .pawn-lines { fill: none; stroke: rgba(255, 255, 255, 0.75); stroke-width: 0.9; }
+.tokens .pawn { width: max(3.6cqw, 13px); height: max(3.6cqw, 13px); }
+.tokens .pawn.active { filter: drop-shadow(0 0 4px #fff) drop-shadow(0 1.5px 1.5px rgba(0,0,0,0.6)); }
+.tokens .pawn.active .pawn-body > * { stroke-width: 1.4; }
+.token-wrap { display: block; transition: transform 0.12s ease-out; }
+.token-wrap.active { animation: bob 1.2s ease-in-out infinite; }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12%); } }
+.pawn-badge { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--pc, #7c5cff) 25%, #15122b); border: 2px solid var(--pc, #7c5cff); }
+.pawn-badge.big { width: 54px; height: 54px; }
+
+/* =================== lobi =================== */
+.screen.lobby { max-width: 640px; }
+.lobby-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lobby-players li { display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--bg2); }
+.lobby-players li.out { opacity: 0.55; }
+.lobby-players li.is-ready { box-shadow: inset 3px 0 0 var(--success); }
+.lobby-players li > button.tiny, .lobby-players li > .kick-confirm { grid-column: 2 / -1; justify-self: start; }
+.ready-badge { font-size: 0.75rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--card2); color: var(--muted); border: 1px solid var(--border); }
+.ready-badge.on { color: #5ee08f; border-color: #1f6b44; background: color-mix(in srgb, var(--success) 15%, transparent); }
+.pawn-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.pawn-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 78px; padding: 8px 4px; background: var(--bg2); color: var(--text); border: 1px solid var(--border); border-radius: 12px; font-weight: 500; }
+.pawn-pick small { font-size: 0.72rem; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pawn-pick.mine { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--bg2)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
+.pawn-pick.mine small { color: var(--text); }
+.pawn-pick:disabled { opacity: 0.45; }
+.pawn-pick.mine:disabled { opacity: 1; }
+.settings-read { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 0.9rem; color: var(--muted); }
+.settings-read b { color: var(--text); }
+.ready-panel { align-items: stretch; }
+.ready-btn { min-height: 56px; font-size: 1.15rem; background: var(--success); }
+.ready-btn.on { background: var(--card2); color: #5ee08f; border: 2px solid var(--success); }
+@media (max-width: 420px) { .pawn-grid { grid-template-columns: repeat(5, 1fr); gap: 5px; } .pawn-pick { min-height: 66px; } .pawn-pick small { font-size: 0.62rem; } }
