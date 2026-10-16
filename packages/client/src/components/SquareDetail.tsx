@@ -1,4 +1,4 @@
-import { BOARD, mortgageValue, isOwnable, type GameState } from '@monopoly/shared';
+import { BOARD, mortgageValue, unmortgageCost, isOwnable, type GameState } from '@monopoly/shared';
 import { useEffect } from 'react';
 import { useState } from 'react';
 import { check, type ClientAction } from '../legal';
@@ -70,7 +70,7 @@ export function SquareDetail({ game, me, squareId, act, onClose }: Props) {
               {sq.kind === 'property' && action(`Ev yap (${money(sq.houseCost)})`, { type: 'build-house', squareId: sq.id })}
               {sq.kind === 'property' && action(`Ev sat (+${money(Math.floor(sq.houseCost / 2))})`, { type: 'sell-house', squareId: sq.id }, true)}
               {prop?.mortgaged
-                ? action('İpoteği kaldır', { type: 'unmortgage', squareId: sq.id })
+                ? action(`İpoteği kaldır (−${money(unmortgageCost(sq, game.settings.mortgageInterest))})`, { type: 'unmortgage', squareId: sq.id })
                 : action(`İpotek et (+${money(mortgageValue(sq))})`, { type: 'mortgage', squareId: sq.id }, true)}
             </div>
           )}

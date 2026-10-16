@@ -119,6 +119,8 @@ function dist(a: number, b: number, kind: 'walk' | 'back'): number {
 function useMoveAnimator(game: GameState) {
   const [shown, setShownState] = useState<Record<string, number>>(() => Object.fromEntries(game.players.map((p) => [p.id, p.position])));
   const [flying, setFlying] = useState<Record<string, boolean>>({});
+  // Her yürüme adımında artar; piyon her karede zıplasın diye animasyonu yeniden başlatmak için
+  const [hops, setHops] = useState<Record<string, number>>({});
   const lastSeq = useRef<number>(game.moveSeq ?? 0);
   const queue = useRef<Job[]>([]);
   const jumpUntil = useRef(0);
@@ -195,15 +197,16 @@ function useMoveAnimator(game: GameState) {
       const nxt = (cur + (job.kind === 'back' ? -1 : 1) + 40) % 40;
       if (nxt === job.to) queue.current.shift();
       setShown({ ...prev, [job.playerId]: nxt });
+      setHops((h) => ({ ...h, [job.playerId]: (h[job.playerId] ?? 0) + 1 }));
     }, STEP_MS);
     return () => window.clearInterval(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { shown, flying };
+  return { shown, flying, hops };
 }
 
 export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEndsAt, focusId }: Props) {
-  const { shown, flying } = useMoveAnimator(game);
+  const { shown, flying, hops } = useMoveAnimator(game);
   const playersBySquare = new Map<number, typeof game.players>();
   for (const p of game.players) {
     if (p.bankrupt) continue;
@@ -280,7 +283,7 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
                 </span>
               </span>
               {text.sub && (
-                <span className="price" style={owner ? { background: `color-mix(in srgb, ${owner} 70%, #0b0820)` } : undefined}>
+                <span className="price" style={owner ? { background: `color-mix(in srgb, ${owner} 30%, #0b0820)` } : undefined}>
                   {prop?.mortgaged ? 'İPOTEK' : text.sub}
                 </span>
               )}
@@ -306,7 +309,15 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
                 [dx, dy] = k >= VISIT_SPOTS.length ? [0.8, -0.8] : [0, 0];
               }
             }
-            const classes = ['piece', p.id === game.currentPlayerId ? 'active' : '', flying[p.id] ? 'flying' : '', p.id === me ? 'mine' : '']
+            const hop = hops[p.id] ?? 0;
+            const classes = [
+              'piece',
+              p.id === game.currentPlayerId ? 'active' : '',
+              flying[p.id] ? 'flying' : '',
+              p.id === me ? 'mine' : '',
+              // iki ayrı animasyon adı sırayla: her adımda animasyon baştan başlar
+              hop > 0 && !flying[p.id] ? `hop-${hop % 2}` : '',
+            ]
               .filter(Boolean)
               .join(' ');
             return (

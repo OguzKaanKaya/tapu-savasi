@@ -5,6 +5,7 @@ import {
   JAIL_POSITION,
   isOwnable,
   mortgageValue,
+  unmortgageCost,
   type OwnableSquare,
 } from '../board';
 import {
@@ -1081,8 +1082,7 @@ function setMortgage(
   }
 
   if (!prop.mortgaged) return 'Zaten ipoteksiz';
-  // Kayan nokta hatasına karşı yuvarla (50 * 1.1 = 55.00000000000001)
-  const cost = Math.ceil(Math.round(value * (1 + state.settings.mortgageInterest) * 1e6) / 1e6);
+  const cost = unmortgageCost(sq, state.settings.mortgageInterest);
   if (p.cash < cost) return 'Paran yetmiyor';
   p.cash -= cost;
   prop.mortgaged = false;

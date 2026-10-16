@@ -432,9 +432,15 @@ function Side({
   const giver = game.players.find((p) => p.id === giverId);
   const giverName = giver?.name ?? '?';
   const receiverName = game.players.find((p) => p.id === receiverId)?.name ?? '?';
+  // Sıra: önce şehir arsaları (en ucuzdan pahalıya), sonra garlar, en sonda idareler
+  const kindOrder = (id: number) => ({ property: 0, station: 1, utility: 2 })[BOARD[id]!.kind as 'property'] ?? 3;
+  const priceOf = (id: number) => {
+    const sq = BOARD[id]!;
+    return 'price' in sq ? sq.price : 0;
+  };
   const owned = Object.values(game.properties)
     .filter((p) => p.ownerId === giverId)
-    .sort((a, b) => a.squareId - b.squareId);
+    .sort((a, b) => kindOrder(a.squareId) - kindOrder(b.squareId) || priceOf(a.squareId) - priceOf(b.squareId) || a.squareId - b.squareId);
   const hasBuildings = (id: number) => {
     const sq = BOARD[id]!;
     const ids = sq.kind === 'property' ? GROUP_SQUARES[sq.group] : [id];

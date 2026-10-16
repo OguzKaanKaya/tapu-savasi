@@ -110,3 +110,9 @@ export const UTILITY_SQUARES = BOARD.filter((s) => s.kind === 'utility').map((s)
 export function mortgageValue(sq: OwnableSquare): number {
   return Math.floor(sq.price / 2);
 }
+
+/** İpoteği kaldırmanın bedeli: ipotek değeri + faiz (yukarı yuvarlanır). */
+export function unmortgageCost(sq: OwnableSquare, interest: number): number {
+  // Kayan nokta hatasına karşı yuvarla (50 * 1.1 = 55.00000000000001)
+  return Math.ceil(Math.round(mortgageValue(sq) * (1 + interest) * 1e6) / 1e6);
+}
