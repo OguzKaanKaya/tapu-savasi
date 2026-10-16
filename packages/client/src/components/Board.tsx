@@ -30,7 +30,7 @@ function label(sq: Square): { name: string; sub: string; short: string } {
     case 'chest':
       return { name: 'KASA', sub: '', short: '' };
     case 'tax':
-      return { name: sq.name, sub: money(sq.amount), short: '' };
+      return { name: sq.name, sub: '', short: '' };
     case 'station':
       return { name: sq.name.replace(/ Garı$/, ''), sub: money(sq.price), short: '' };
     case 'utility':
@@ -206,19 +206,23 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
             onClick={() => onSelect(sq.id)}
             aria-label={`${sq.name}${ownerP ? `, sahibi ${ownerP.name}` : ''}`}
           >
+            {sq.kind === 'property' && (
+              <span
+                className={`strip${prop && prop.houses > 0 ? ' built' : ''}`}
+                style={{ ['--gc' as string]: GROUP_COLORS[sq.group] }}
+              >
+                {prop && prop.houses > 0 && <Buildings houses={prop.houses} />}
+              </span>
+            )}
             <span className="face">
-              {sq.kind === 'property' && (
-                <span className={`badge${prop && prop.houses > 0 ? ' built' : ''}`} style={{ ['--gc' as string]: GROUP_COLORS[sq.group] }}>
-                  {prop && <Buildings houses={prop.houses} />}
+              <span className="mid">
+                {sq.kind !== 'property' && <SquareIcon sq={sq} />}
+                <span
+                  className="sq-name"
+                  style={{ ['--len' as string]: Math.max(5, ...text.name.split(' ').map((w) => w.length)) }}
+                >
+                  {text.name}
                 </span>
-              )}
-              {sq.kind !== 'property' && <SquareIcon sq={sq} />}
-              <span className="sq-name" style={{ ['--len' as string]: Math.max(7, ...text.name.split(' ').map((w) => w.length)) }}>
-                {text.name.split(' ').map((w, i) => (
-                  <span key={i} className="w">
-                    {w}
-                  </span>
-                ))}
               </span>
               {text.sub && (
                 <span className="price" style={owner ? { background: owner } : undefined}>

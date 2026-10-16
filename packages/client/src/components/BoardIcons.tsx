@@ -6,17 +6,22 @@ export function SquareIcon({ sq }: { sq: Square }) {
     case 'chance':
       return (
         <svg className="ico ico-chance" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="11" fill="#ff5fa8" />
-          <path d="M8.6 9.2a3.4 3.4 0 1 1 5 3c-1 .6-1.6 1.2-1.6 2.4v.6" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
-          <circle cx="12" cy="18.6" r="1.6" fill="#fff" />
+          {/* Daire yok, sadece renkli "?" ve nokta */}
+          <path d="M7 7.8a5 5 0 1 1 7.3 4.5c-1.3.7-2 1.4-2 2.7v1" fill="none" stroke="#ff4fa0" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="11.8" cy="20.3" r="2.3" fill="#ff4fa0" />
         </svg>
       );
     case 'chest':
       return (
         <svg className="ico ico-chest" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 10V8a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v2z" fill="#ffb347" stroke="#7a4a10" strokeWidth="1.4" />
-          <rect x="3" y="10" width="18" height="10" rx="1.6" fill="#f08c1e" stroke="#7a4a10" strokeWidth="1.4" />
-          <rect x="10" y="8.5" width="4" height="5" rx="1" fill="#ffe08a" stroke="#7a4a10" strokeWidth="1.2" />
+          {/* Richup tarzı ahşap sandık + pirinç bantlar */}
+          <path d="M2.6 10V8a4 4 0 0 1 4-4h10.8a4 4 0 0 1 4 4v2z" fill="#ffb347" stroke="#5c3607" strokeWidth="1.3" />
+          <rect x="2.6" y="10" width="18.8" height="10.2" rx="1.6" fill="#e07b14" stroke="#5c3607" strokeWidth="1.3" />
+          <path d="M2.6 13.6h18.8" stroke="#5c3607" strokeWidth="1" opacity="0.55" />
+          <rect x="4.4" y="4" width="2.4" height="16.2" fill="#ffcc6b" stroke="#5c3607" strokeWidth="0.7" />
+          <rect x="17.2" y="4" width="2.4" height="16.2" fill="#ffcc6b" stroke="#5c3607" strokeWidth="0.7" />
+          <rect x="10" y="12" width="4" height="4.8" rx="0.8" fill="#5c3607" />
+          <rect x="10.9" y="13.5" width="2.2" height="1.4" rx="0.3" fill="#ffe08a" />
         </svg>
       );
     case 'tax':
@@ -32,11 +37,15 @@ export function SquareIcon({ sq }: { sq: Square }) {
     case 'station':
       return (
         <svg className="ico ico-station" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="5" y="3" width="14" height="14" rx="3.5" fill="#cfd6e6" stroke="#4a5470" strokeWidth="1.3" />
-          <rect x="7.3" y="5.6" width="9.4" height="5" rx="1" fill="#4a5470" />
-          <circle cx="8.8" cy="14" r="1.3" fill="#4a5470" />
-          <circle cx="15.2" cy="14" r="1.3" fill="#4a5470" />
-          <path d="M8 17.5 6 21M16 17.5l2 3.5" stroke="#4a5470" strokeWidth="1.6" strokeLinecap="round" />
+          {/* Lokomotif + ışıltılı pencere; "Gar" (istasyon) teması */}
+          <rect x="4" y="4" width="16" height="14" rx="3" fill="#eef1f8" stroke="#2d3550" strokeWidth="1.3" />
+          <rect x="6" y="6.4" width="12" height="4.4" rx="0.8" fill="#2d3550" />
+          <rect x="7.2" y="7.4" width="2.4" height="2.4" rx="0.3" fill="#9cd7ff" />
+          <rect x="14.4" y="7.4" width="2.4" height="2.4" rx="0.3" fill="#9cd7ff" />
+          <rect x="6" y="12" width="12" height="4" rx="0.8" fill="#2d3550" opacity="0.75" />
+          <circle cx="8.4" cy="19.2" r="1.9" fill="#2d3550" />
+          <circle cx="15.6" cy="19.2" r="1.9" fill="#2d3550" />
+          <path d="M4.4 18.2 2.6 21.4M19.6 18.2l1.8 3.2" stroke="#2d3550" strokeWidth="1.4" strokeLinecap="round" />
         </svg>
       );
     case 'utility':
@@ -53,31 +62,40 @@ export function SquareIcon({ sq }: { sq: Square }) {
     case 'go':
       return (
         <svg className="ico ico-go" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M20 12H5m0 0 5.5-5.5M5 12l5.5 5.5" fill="none" stroke="#5ee08f" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+          {/* Dolu yeşil çember + beyaz ok, Richup "GO" tarzı */}
+          <circle cx="12" cy="12" r="10.5" fill="#2fbf71" />
+          <circle cx="12" cy="12" r="10.5" fill="none" stroke="#1a9050" strokeWidth="1" />
+          <path d="M19 12H6.5m0 0 4.5-4.5M6.5 12l4.5 4.5" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
     case 'jail':
       return (
         <svg className="ico ico-jail" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="3" fill="#2a2449" stroke="#ffcf5c" strokeWidth="1.6" />
-          {[7.5, 12, 16.5].map((x) => (
-            <path key={x} d={`M${x} 3.5v17`} stroke="#ffcf5c" strokeWidth="1.8" />
+          {/* Richup tarzı: parmaklıklı pencere, sarı */}
+          <rect x="3" y="2.5" width="18" height="19" rx="1.6" fill="#1c1838" />
+          <rect x="4.4" y="4" width="15.2" height="16" rx="0.6" fill="#2a2449" />
+          {[6.6, 10.4, 14.2, 18.0].map((x, i) => (
+            <path key={i} d={`M${x} 4v16`} stroke="#ffcf5c" strokeWidth="1.6" strokeLinecap="round" />
           ))}
+          <path d="M4.4 11h15.2" stroke="#ffcf5c" strokeWidth="1.2" opacity="0.7" />
         </svg>
       );
     case 'parking':
       return (
         <svg className="ico ico-parking" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="4.5" fill="#2d7fe0" />
-          <path d="M9 18V6.5h4a3.5 3.5 0 0 1 0 7H9" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinejoin="round" />
+          {/* Mavi yuvarlatılmış kare + beyaz P harfi */}
+          <rect x="2.5" y="2.5" width="19" height="19" rx="4.5" fill="#2d7fe0" stroke="#1958a8" strokeWidth="0.9" />
+          <path d="M9 18V6.5h4a3.5 3.5 0 0 1 0 7H9" fill="none" stroke="#ffffff" strokeWidth="3.1" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
     case 'gotojail':
       return (
         <svg className="ico ico-gotojail" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 8.5 12 3l7 5.5" fill="#ff7a7f" stroke="#ff7a7f" strokeWidth="1.6" strokeLinejoin="round" />
-          <rect x="5.5" y="9" width="13" height="11" rx="2" fill="none" stroke="#ff7a7f" strokeWidth="1.8" />
-          <path d="M9.5 9.5v10M14.5 9.5v10" stroke="#ff7a7f" strokeWidth="1.8" />
+          {/* Kafatası — "hapse git" temasında belirgin */}
+          <path d="M12 2.5c-4.6 0-8 3.1-8 7.4 0 2.3 1.1 4.2 2.7 5.5v2.1c0 0.8.7 1.5 1.5 1.5h0.8v1.4c0 0.3.3.6.6.6h1.4v-2h2v2h1.4c0.3 0 0.6-0.3 0.6-0.6V19h0.8c0.8 0 1.5-0.7 1.5-1.5v-2.1C18.9 14.1 20 12.2 20 9.9c0-4.3-3.4-7.4-8-7.4z" fill="#ff6b70" />
+          <circle cx="9" cy="10.3" r="1.9" fill="#0e0a1f" />
+          <circle cx="15" cy="10.3" r="1.9" fill="#0e0a1f" />
+          <path d="M11 14.3h2v2.3h-2z" fill="#0e0a1f" />
         </svg>
       );
     default:
