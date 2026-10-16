@@ -2,7 +2,6 @@ import { BOARD, isOwnable, nothingToSell, type GameState } from '@monopoly/share
 import { useEffect, useState } from 'react';
 import { check, type ClientAction } from '../legal';
 import { money } from '../theme';
-import { atName } from '../tr';
 
 interface Props {
   game: GameState;
@@ -147,7 +146,7 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
               {btn('Zar at', { type: 'roll' })}
             </>
           ) : (
-            <p className="muted">Sıra <b>{atName(current.name)}</b></p>
+            <p className="muted">{current.name} oynuyor…</p>
           )}
         </div>
       );
@@ -248,7 +247,7 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
               {btn('Turu bitir', { type: 'end-turn' })}
             </>
           ) : (
-            <p className="muted">Sıra <b>{atName(current.name)}</b></p>
+            <p className="muted">{current.name} oynuyor…</p>
           )}
         </div>
       );

@@ -7,6 +7,8 @@ import { SquareIcon } from './BoardIcons';
 import { Pawn } from './Pawn';
 import { LogLine } from './LogLine';
 import { markBusy } from '../motion';
+import { ofName } from '../tr';
+import { sfx } from '../sound';
 
 /** Kare numarasından ızgara konumu (satır, sütun; 1 tabanlı). 0 sağ altta, saat yönünde ilerler. */
 function gridPos(i: number): { row: number; col: number } {
@@ -198,6 +200,8 @@ function useMoveAnimator(game: GameState) {
       if (nxt === job.to) queue.current.shift();
       setShown({ ...prev, [job.playerId]: nxt });
       setHops((h) => ({ ...h, [job.playerId]: (h[job.playerId] ?? 0) + 1 }));
+      // zıplama animasyonu 0.15 sn; piyon %85'te yere iner
+      sfx.step((STEP_MS / 1000) * 0.85);
     }, STEP_MS);
     return () => window.clearInterval(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -340,7 +344,7 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
         )}
       </div>
       <div className="center">
-        <Dice game={game} stage={stage} onOpenTrade={onOpenTrade} turnEndsAt={turnEndsAt ?? null} />
+        <Dice game={game} me={me} stage={stage} onOpenTrade={onOpenTrade} turnEndsAt={turnEndsAt ?? null} />
       </div>
     </div>
   );
@@ -348,11 +352,13 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
 
 function Dice({
   game,
+  me,
   stage,
   onOpenTrade,
   turnEndsAt,
 }: {
   game: GameState;
+  me: string | null;
   stage?: ReactNode;
   onOpenTrade?: (id: number) => void;
   turnEndsAt: number | null;
@@ -363,39 +369,112 @@ function Dice({
   if (game.dice) lastDice.current = game.dice;
   const dice = game.dice ?? lastDice.current;
   const current = game.players.find((p) => p.id === game.currentPlayerId);
-  const recent = game.log.slice(-6).reverse();
+  const recent = game.log.slice(-5).reverse();
+  const seq = game.rollSeq ?? 0;
+  const startRoll = game.phase === 'start-roll';
+  // Kart kapanırken alan küçülene kadar son kart içeride görünmeye devam etsin
+  const lastCardRef = useRef(game.lastCard);
+  const cardSeq = useRef(seq);
+  if (game.lastCard) {
+    lastCardRef.current = game.lastCard;
+    cardSeq.current = seq;
+  }
+  const shownCard = game.lastCard ?? lastCardRef.current;
+
+  // Kart, piyon Şans/Kasa karesine vardığı an açılır (ses de o an). Süre, piyon animatörüyle aynı hesap:
+  // zar süresi + o kareye kadarki hareketler (adım × STEP_MS + STEP_MS).
+  const [revealed, setRevealed] = useState<number | null>(() => (game.lastCard ? seq : null));
+  const seenMoveSeq = useRef(game.moveSeq ?? 0);
+  const seenRoll = useRef(seq);
+  const pendingCard = useRef<number | null>(null);
+  useEffect(() => {
+    const fresh = (game.moves ?? []).filter((m) => m.seq > seenMoveSeq.current);
+    const rolled = seq !== seenRoll.current;
+    seenMoveSeq.current = game.moveSeq ?? 0;
+    seenRoll.current = seq;
+    if (!game.lastCard || revealed === seq || pendingCard.current === seq) return;
+    let ms = rolled ? DICE_MS : 0;
+    for (const m of fresh) {
+      ms += m.kind === 'jump' ? JUMP_MS + STEP_MS : dist(m.from, m.to, m.kind) * STEP_MS + STEP_MS;
+      const k = BOARD[m.to]!.kind;
+      if (k === 'chance' || k === 'chest') break;
+    }
+    pendingCard.current = seq;
+    const key = seq;
+    window.setTimeout(() => {
+      if (pendingCard.current !== key) return;
+      pendingCard.current = null;
+      setRevealed(key);
+      sfx.card();
+    }, ms);
+  }, [game.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cardOpen = !!game.lastCard && revealed === cardSeq.current;
   return (
-    <div className="center-inner">
-      {dice && <RollingDice dice={dice} seq={game.rollSeq ?? 0} initialSeq={initialSeq.current} />}
-      {current && game.phase !== 'finished' && game.phase !== 'start-roll' && (
-        <div className="turn-info">
-          Sıra <b style={{ color: current.color }}>{current.name}</b>
-        {turnEndsAt && <TurnClock endsAt={turnEndsAt} />}
+    <div className="center-inner cz">
+      {/* 1. Sıra başlığı */}
+      <div className="cz-turn">
+        {startRoll ? (
+          <div className="start-rolls">
+            <b>Kim başlayacak?</b>
+            {(game.startGroups.find((g) => g.length > 1) ?? []).map((id) => {
+              const p = game.players.find((x) => x.id === id);
+              const v = game.startRolls[id];
+              return (
+                <span key={id} className={id === game.lastRollBy ? 'sr last' : 'sr'} style={{ ['--pc' as string]: p?.color }}>
+                  <i className="dot" style={{ background: p?.color }} />
+                  {p?.name}
+                  <b>{v ?? '…'}</b>
+                </span>
+              );
+            })}
+          </div>
+        ) : (
+          current &&
+          game.phase !== 'finished' && (
+            <div className={`turn-head${current.id === me ? ' mine' : ''}`} style={{ ['--pc' as string]: current.color }}>
+              <i className="pawn-badge">
+                <Pawn pawn={current.pawn} color={current.color} size="100%" />
+              </i>
+              <span className="th-name">{current.id === me ? 'Sıra sende' : `${ofName(current.name)} sırası`}</span>
+              {turnEndsAt && <TurnClock endsAt={turnEndsAt} />}
+            </div>
+          )
+        )}
+      </div>
+
+      {/* 2. Zar sahnesi: sabit yükseklik, atışta içerik zıplamaz */}
+      <div className="cz-dice">
+        {dice && <RollingDice dice={dice} seq={seq} initialSeq={initialSeq.current} />}
+        {dice && (
+          <span key={seq} className={`dice-total${dice[0] === dice[1] ? ' double' : ''}${seq === initialSeq.current ? ' still' : ''}`}>
+            {dice[0] + dice[1]}
+            {dice[0] === dice[1] && <b>ÇİFT</b>}
+          </span>
+        )}
+      </div>
+
+      {/* 3. Kart alanı: sadece kart gelince yumuşakça açılır, kapanırken son kart içeride kalır */}
+      <div className={`cz-card${cardOpen ? ' open' : ''}`} aria-hidden={!cardOpen}>
+        <div className="cz-card-in">
+          {shownCard && (revealed === cardSeq.current || !game.lastCard) && (
+            <div key={cardSeq.current} className={`drawn drawn-${shownCard.deck}`}>
+              <div className="drawn-head">
+                {(() => {
+                  const deckSq = BOARD.find((s) => s.kind === shownCard.deck);
+                  return deckSq ? <SquareIcon sq={deckSq} /> : null;
+                })()}
+                <b>{shownCard.deck === 'chance' ? 'ŞANS' : 'KASA'}</b>
+              </div>
+              <p className="drawn-text">{shownCard.text}</p>
+            </div>
+          )}
         </div>
-      )}
-      {game.phase === 'start-roll' && (
-        <div className="start-rolls">
-          <b>Kim başlayacak?</b>
-          {(game.startGroups.find((g) => g.length > 1) ?? []).map((id) => {
-            const p = game.players.find((x) => x.id === id);
-            const v = game.startRolls[id];
-            return (
-              <span key={id} className={id === game.lastRollBy ? 'sr last' : 'sr'} style={{ ['--pc' as string]: p?.color }}>
-                <i className="dot" style={{ background: p?.color }} />
-                {p?.name}
-                <b>{v ?? '…'}</b>
-              </span>
-            );
-          })}
-        </div>
-      )}
-      {game.lastCard && (
-        <div key={game.rollSeq} className={`drawn drawn-${game.lastCard.deck}`}>
-          <b>{game.lastCard.deck === 'chance' ? 'ŞANS' : 'KASA'}</b>
-          <span>{game.lastCard.text}</span>
-        </div>
-      )}
+      </div>
+
+      {/* 4. Hamle paneli */}
       {stage && <div className="stage">{stage}</div>}
+
+      {/* 5. Günlük */}
       <ul className="mini-log">
         {recent.map((l, i) => (
           <li key={`${game.version}-${i}`}>
@@ -441,8 +520,15 @@ function Cube({ value, toss, idx }: { value: number; toss: number; idx: number }
   const kx = 2 + ((toss + idx) % 2);
   const ky = 1 + ((toss * 7 + idx * 3) % 2);
   const dir = idx === 0 ? 1 : -1;
-  const to = `rotateX(${bx}deg) rotateY(${by}deg) rotateZ(0deg)`;
-  const from = `rotateX(${bx - kx * 360 - 40}deg) rotateY(${by + dir * (ky * 360 + 55)}deg) rotateZ(${dir * 360}deg)`;
+  // Durunca doğal atılmış zar gibi hafif açılı: her atışta küçük aralıkta farklı (Z ±12°, Y ±12°, hafif yukarıdan bakış).
+  // Açı sonuç yüzünün dönüşünden sonra uygulanır, öne bakan sayı değişmez.
+  const rnd = (salt: number) => {
+    const x = Math.sin((toss + 1) * 12.9898 + idx * 78.233 + salt * 37.719) * 43758.5453;
+    return x - Math.floor(x); // 0..1, atışa ve zara göre sabit
+  };
+  const view = `rotateZ(${((rnd(1) * 2 - 1) * 12).toFixed(1)}deg) rotateX(${(-12 - rnd(2) * 10).toFixed(1)}deg) rotateY(${((rnd(3) * 2 - 1) * 12).toFixed(1)}deg)`;
+  const to = `${view} rotateX(${bx}deg) rotateY(${by}deg) rotateZ(0deg)`;
+  const from = `${view} rotateX(${bx - kx * 360 - 40}deg) rotateY(${by + dir * (ky * 360 + 55)}deg) rotateZ(${dir * 360}deg)`;
   return (
     <span key={toss} className={`die3d${toss ? ' toss' : ''} d${idx}`} aria-hidden="true">
       <span className="die3d-shadow" />
@@ -456,7 +542,7 @@ function Cube({ value, toss, idx }: { value: number; toss: number; idx: number }
         ))}
         <span className="core cx" />
         <span className="core cy" />
-        <span className="core cz" />
+        <span className="core c0" />
       </span>
     </span>
   );

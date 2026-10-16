@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChatMessage } from '../useConnection';
 
-/** Sohbet kutusu: mesajlar üstte kayar, yazma alanı altta sabit. */
-export function Chat({ messages, onSend }: { messages: ChatMessage[]; onSend: (t: string) => void }) {
+/** Sohbet kutusu: mesajlar üstte kayar, yazma alanı altta sabit. `myName` verilirse mesajlar balon olarak çizilir. */
+export function Chat({ messages, onSend, myName }: { messages: ChatMessage[]; onSend: (t: string) => void; myName?: string }) {
   const [text, setText] = useState('');
   const box = useRef<HTMLDivElement>(null);
 
@@ -15,11 +15,18 @@ export function Chat({ messages, onSend }: { messages: ChatMessage[]; onSend: (t
     <div className="chat">
       <div className="messages" ref={box}>
         {messages.length === 0 && <p className="empty">Henüz mesaj yok</p>}
-        {messages.map((m) => (
-          <p key={m.id}>
-            <b>{m.from}:</b> {m.text}
-          </p>
-        ))}
+        {myName !== undefined
+          ? messages.map((m) => (
+              <div key={m.id} className={`bubble${m.from === myName ? ' own' : ''}`}>
+                {m.from !== myName && <b>{m.from}</b>}
+                <span>{m.text}</span>
+              </div>
+            ))
+          : messages.map((m) => (
+              <p key={m.id}>
+                <b>{m.from}:</b> {m.text}
+              </p>
+            ))}
       </div>
       <form
         className="chat-input"

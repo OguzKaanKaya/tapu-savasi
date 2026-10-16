@@ -25,6 +25,21 @@ export function toName(name: string): string {
   return `${name}'${y}${lastVowelBack(name) ? 'a' : 'e'}`;
 }
 
+/** Kaan → Kaan'ın, Mert → Mert'in, Ouz → Ouz'un, Ayşe → Ayşe'nin, Ülkü → Ülkü'nün */
+export function ofName(name: string): string {
+  const trimmed = name.trim();
+  const last = trimmed.slice(-1);
+  let v = 'i';
+  for (let i = trimmed.length - 1; i >= 0; i--) {
+    const c = trimmed[i]!.toLocaleLowerCase('tr');
+    if ('aı'.includes(c)) { v = 'ı'; break; }
+    if ('ei'.includes(c)) { v = 'i'; break; }
+    if ('ou'.includes(c)) { v = 'u'; break; }
+    if ('öü'.includes(c)) { v = 'ü'; break; }
+  }
+  return `${name}'${VOWELS.includes(last) ? 'n' : ''}${v}n`;
+}
+
 /** Kaan → Kaan'da, Mert → Mert'te, Ayşe → Ayşe'de */
 export function atName(name: string): string {
   const last = name.trim().slice(-1);

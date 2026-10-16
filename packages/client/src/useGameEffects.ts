@@ -1,5 +1,6 @@
 import type { GameState } from '@monopoly/shared';
 import { useEffect, useRef } from 'react';
+import { busyLeft } from './motion';
 import { sfx } from './sound';
 
 /** Oyun durumundaki değişikliklere ses ve titreşim ekler. */
@@ -24,19 +25,23 @@ export function useGameEffects(game: GameState | null, me: string | null) {
     if (!was) return; // ilk yüklemede ses yok
 
     if (now.roll !== was.roll) sfx.dice();
-    if (now.card && now.card !== was.card) {
-      window.setTimeout(() => sfx.card(), 350);
-    }
+    // Kart sesi, kartın ekranda açıldığı anda tahtadan çalınır (Board.tsx).
+    // Tahta aynı güncellemede piyon süresini (markBusy) bildirir; onu okumak için bir an bekle,
+    // sonra piyon/zar bitince çal: para rozeti (AnimatedCash) ve sıra başlığıyla aynı anda.
+    const afterMotion = (fn: () => void) => window.setTimeout(() => window.setTimeout(fn, busyLeft()), 0);
     if (now.turnMine && !was.turnMine) {
-      window.setTimeout(() => sfx.turn(), 500);
-      try {
-        navigator.vibrate?.(120);
-      } catch {
-        /* desteklenmiyor */
-      }
+      afterMotion(() => {
+        sfx.turn();
+        try {
+          navigator.vibrate?.(120);
+        } catch {
+          /* desteklenmiyor */
+        }
+      });
     }
     if (now.cash !== null && was.cash !== null && now.cash !== was.cash) {
-      window.setTimeout(() => (now.cash! > was.cash! ? sfx.coinUp() : sfx.coinDown()), 250);
+      const up = now.cash > was.cash;
+      afterMotion(() => (up ? sfx.coinUp() : sfx.coinDown()));
     }
     if (now.phase === 'finished' && was.phase !== 'finished') sfx.win();
   }, [game, me]);
