@@ -122,11 +122,10 @@ export function Lobby({ conn }: { conn: Connection }) {
             );
           })}
         </div>
-        {self?.ready && <p className="muted small center-text">Piyon değiştirmek için önce hazır durumunu kaldır.</p>}
       </section>
 
       <section className="panel">
-        <h2 className="panel-title left">Oyun ayarları {isHost ? '' : '(oda sahibi belirler)'}</h2>
+        <h2 className="panel-title left">Ayarlar</h2>
         <label className="check">
           <input
             type="checkbox"
@@ -134,7 +133,7 @@ export function Lobby({ conn }: { conn: Connection }) {
             disabled={!isHost}
             onChange={(e) => conn.setSettings({ ...s, autoAuction: e.target.checked })}
           />
-          Almayan arsa açık artırmaya çıksın (oyun başlayınca değişmez)
+          Açık artırma
         </label>
         <label className="check">
           <input
@@ -143,7 +142,7 @@ export function Lobby({ conn }: { conn: Connection }) {
             disabled={!isHost}
             onChange={(e) => conn.setSettings({ ...s, groupCards: e.target.checked })}
           />
-          Grup kartları da desteye girsin (13 eğlenceli ek kart)
+          Grup kartları (+13)
         </label>
         {isHost && values ? (
           <div className="settings-grid">
@@ -170,7 +169,6 @@ export function Lobby({ conn }: { conn: Connection }) {
           </div>
         )}
         {bad && <p className="error">{`${bad.label}: ${bad.min} ile ${bad.max} arasında tam sayı olmalı`}</p>}
-        {isHost && <p className="muted small">Ayarı değiştirirsen diğer oyuncuların "hazır" durumu sıfırlanır.</p>}
       </section>
 
       <section className="panel ready-panel">
@@ -179,12 +177,12 @@ export function Lobby({ conn }: { conn: Connection }) {
           className={self?.ready ? 'ready-btn on' : 'ready-btn'}
           onClick={() => conn.setReady(!self?.ready)}
         >
-          {self?.ready ? 'Hazırım ✓ (geri al)' : 'Hazırım'}
+          {self?.ready ? 'Hazırım ✓' : 'Hazırım'}
         </button>
         <p className="muted small center-text">
           {here.length < 2
-            ? 'En az 2 oyuncu gerekli. Davet linkini arkadaşlarına gönder.'
-            : `Herkes hazır olunca oyun kendiliğinden başlar (${readyCount}/${here.length} hazır).`}
+            ? 'En az 2 oyuncu lazım'
+            : `${readyCount}/${here.length} hazır`}
         </p>
       </section>
 

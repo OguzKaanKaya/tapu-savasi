@@ -2,6 +2,7 @@ import { BOARD, isOwnable, nothingToSell, type GameState } from '@monopoly/share
 import { useEffect, useState } from 'react';
 import { check, type ClientAction } from '../legal';
 import { money } from '../theme';
+import { atName } from '../tr';
 
 interface Props {
   game: GameState;
@@ -50,8 +51,7 @@ function WinnerCard({ game, me }: { game: GameState; me: string }) {
       <h2>{winner?.id === me ? 'Kazandın!' : `${winner?.name ?? '?'} kazandı!`}</h2>
       {winner && (
         <p className="muted">
-          Nakit {money(winner.cash)} · {owned.length} arsa · {buildings} ev/otel · toplam varlık {money(netWorth(game, winner.id))} ·{' '}
-          {game.rollSeq ?? 0} zar atışı
+          Nakit {money(winner.cash)} · {owned.length} arsa · {buildings} ev/otel · varlık {money(netWorth(game, winner.id))}
         </p>
       )}
       <ol className="ranking">
@@ -70,7 +70,6 @@ function WinnerCard({ game, me }: { game: GameState; me: string }) {
           );
         })}
       </ol>
-      <p className="muted small">Oda sahibi yeni oyun başlatabilir. Sol üstten ana menüye dönebilirsin.</p>
     </div>
   );
 }
@@ -112,9 +111,9 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
     );
   };
 
-  if (!player) return <div className="card"><p className="muted">İzleyicisin. Oyuncular oynuyor.</p></div>;
+  if (!player) return <div className="card"><p className="muted">İzleyicisin.</p></div>;
   if (player.bankrupt && game.phase !== 'finished') {
-    return <div className="card"><p className="muted">İflas ettin. Oyunu izleyebilirsin.</p></div>;
+    return <div className="card"><p className="muted">İflas ettin.</p></div>;
   }
 
   switch (game.phase) {
@@ -129,13 +128,12 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
           <h2>Kim başlayacak?</h2>
           {waiting ? (
             <>
-              <p className="muted">Herkes zar atıyor, en yüksek atan başlar.</p>
-              {btn('Sıra zarını at', { type: 'start-roll' })}
+              {btn('Zar at', { type: 'start-roll' })}
             </>
           ) : group.includes(me) ? (
-            <p className="muted">Zarın {game.startRolls[me]}. Diğerleri bekleniyor.</p>
+            <p className="muted">Zarın {game.startRolls[me]}. Bekleniyor…</p>
           ) : (
-            <p className="muted">Eşitlik olan oyuncular tekrar atıyor.</p>
+            <p className="muted">Berabere kalanlar tekrar atıyor.</p>
           )}
         </div>
       );
@@ -147,22 +145,20 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
             <>
               <h2>Sıra sende</h2>
               {btn('Zar at', { type: 'roll' })}
-              <p className="muted small">Ev yapmak için tahtadan arsanı seç.</p>
             </>
           ) : (
-            <p className="muted">Sıra <b>{current.name}</b> oyuncusunda.</p>
+            <p className="muted">Sıra <b>{atName(current.name)}</b></p>
           )}
         </div>
       );
     case 'decision': {
       const sq = BOARD[current.position]!;
-      if (!mine) return <div className="card"><p className="muted"><b>{current.name}</b>, {sq.name} için karar veriyor.</p></div>;
+      if (!mine) return <div className="card"><p className="muted"><b>{current.name}</b> düşünüyor…</p></div>;
       return (
         <div className="card">
           <h2>{sq.name}</h2>
           <p className="muted">
-            Sahipsiz. Fiyat {isOwnable(sq) ? money(sq.price) : ''}.{' '}
-            {game.settings.autoAuction ? 'Almazsan açık artırmaya çıkar.' : 'Almazsan sahipsiz kalır.'}
+            {isOwnable(sq) ? money(sq.price) : ''}
           </p>
           <div className="row">
             {btn('Satın al', { type: 'buy' })}
@@ -178,11 +174,11 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
       const c = game.pendingChoice;
       if (!c) return null;
       if (c.playerId !== me) {
-        return <div className="card"><p className="muted"><b>{current.name}</b> kart için seçim yapıyor.</p></div>;
+        return <div className="card"><p className="muted"><b>{current.name}</b> seçiyor…</p></div>;
       }
       return (
         <div className="card">
-          <h2>{c.kind === 'swap' ? 'Kiminle yer değiştireceksin?' : 'Bedava ev hangi arsaya?'}</h2>
+          <h2>{c.kind === 'swap' ? 'Kiminle yer değiş?' : 'Bedava ev nereye?'}</h2>
           <div className="row wrap">
             {c.options.map((o) => {
               if (c.kind === 'swap') {
@@ -210,7 +206,6 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
       return (
         <div className="card">
           <h2>Hapistesin ({current.jailTurns}/3)</h2>
-          <p className="muted">Çift atarsan çıkarsın. Üç turda çift atamazsan {game.settings.jailFine} ödersin.</p>
           <div className="row wrap">
             {btn(`${game.settings.jailFine} öde`, { type: 'jail-pay' })}
             {current.jailCards > 0 && btn('Hapisten Çık kartı', { type: 'jail-card' })}
@@ -227,7 +222,7 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
         return (
           <div className="card">
             <p className="muted">
-              <b>{debtor.name}</b> parası eksiye düştü (<span className="neg">{money(debtor.cash)}</span>), ev satıp ipotek ederek kapatmaya çalışıyor.
+              <b>{debtor.name}</b> borçta: <span className="neg">{money(debtor.cash)}</span>
             </p>
           </div>
         );
@@ -236,13 +231,10 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
       return (
         <div className="card debt-card">
           <h2>
-            Paran eksiye düştü: <span className="neg">{money(player.cash)}</span>
+            Borçtasın: <span className="neg">{money(player.cash)}</span>
           </h2>
           <p className="muted">
-            {debt.reason}: {to} {money(debt.amount)} daha ödemen gerekiyor.{' '}
-            {noAssets
-              ? 'Satacak bir şeyin kalmadı, birazdan iflas edeceksin.'
-              : 'Tahtadan ya da Mülklerim listesinden arsana tıklayıp ev sat veya ipotek et, ya da takasla para bul. Paran 0’ın üstüne çıkınca borç kendiliğinden ödenir.'}
+            {noAssets ? 'Satacak bir şey kalmadı, iflas ediyorsun.' : `Ev sat, ipotek et ya da takas yap. Kalan: ${money(debt.amount)} (${to})`}
           </p>
         </div>
       );
@@ -254,10 +246,9 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
             <>
               <h2>Turunu bitir</h2>
               {btn('Turu bitir', { type: 'end-turn' })}
-              <p className="muted small">Bitirmeden önce ev yapabilir, ipotek edebilirsin.</p>
             </>
           ) : (
-            <p className="muted">Sıra <b>{current.name}</b> oyuncusunda.</p>
+            <p className="muted">Sıra <b>{atName(current.name)}</b></p>
           )}
         </div>
       );

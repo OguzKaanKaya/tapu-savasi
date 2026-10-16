@@ -24,7 +24,7 @@ export function SquareDetail({ game, me, squareId, act, onClose }: Props) {
     return (
       <section className="panel">
         <h2 className="panel-title">Arsa</h2>
-        <p className="muted">Tahtadan bir kareye dokun: fiyat, kira ve sahibi burada görünür. Kendi arsanda ev ve ipotek işlemleri de burada.</p>
+        <p className="muted">Ayrıntı için tahtadan kareye dokun.</p>
       </section>
     );
   }

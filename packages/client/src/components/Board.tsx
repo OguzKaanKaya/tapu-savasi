@@ -1,7 +1,8 @@
 import { BOARD, type GameState, type Player, type Square } from '@monopoly/shared';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { GROUP_COLORS, money } from '../theme';
+import { GROUP_COLORS, money, squareColor } from '../theme';
 import { Buildings } from './Buildings';
+import { SquareIcon } from './BoardIcons';
 import { Pawn } from './Pawn';
 import { LogLine } from './LogLine';
 import { markBusy } from '../motion';
@@ -19,21 +20,21 @@ function label(sq: Square): { name: string; sub: string; short: string } {
     case 'go':
       return { name: 'BAŞLANGIÇ', sub: '', short: '' };
     case 'jail':
-      return { name: 'HAPİS', sub: 'ziyaret', short: '' };
+      return { name: 'HAPİS', sub: '', short: '' };
     case 'parking':
       return { name: 'OTOPARK', sub: '', short: '' };
     case 'gotojail':
       return { name: 'HAPSE GİT', sub: '', short: '' };
     case 'chance':
-      return { name: 'ŞANS', sub: '', short: '?' };
+      return { name: 'ŞANS', sub: '', short: '' };
     case 'chest':
-      return { name: 'KASA', sub: '', short: 'K' };
+      return { name: 'KASA', sub: '', short: '' };
     case 'tax':
-      return { name: sq.name, sub: money(sq.amount), short: 'VRG' };
+      return { name: sq.name, sub: money(sq.amount), short: '' };
     case 'station':
-      return { name: sq.name, sub: money(sq.price), short: 'İST' };
+      return { name: sq.name.replace(/ Garı$/, ''), sub: money(sq.price), short: '' };
     case 'utility':
-      return { name: sq.name, sub: money(sq.price), short: 'ŞRK' };
+      return { name: sq.name, sub: money(sq.price), short: '' };
     default:
       return { name: sq.name, sub: money(sq.price), short: '' };
   }
@@ -53,6 +54,8 @@ interface Props {
 }
 
 const STEP_MS = 150;
+/** Zarın yuvarlanma süresi (ms). Piyon bundan sonra yürür. */
+const DICE_MS = 1100;
 const JUMP_MS = 700;
 
 /** Izgaradaki bir sütun/satırın başlangıcı ve genişliği (1.7fr + 9×1fr + 1.7fr = 12.4). */
@@ -96,9 +99,17 @@ function useMoveAnimator(game: GameState) {
   const lastSeq = useRef<number>(game.moveSeq ?? 0);
   const queue = useRef<Job[]>([]);
   const jumpUntil = useRef(0);
+  const lastRoll = useRef(game.rollSeq ?? 0);
 
   useEffect(() => {
     const fresh = (game.moves ?? []).filter((m) => m.seq > lastSeq.current);
+    // Yeni zar atıldıysa piyon zar durana kadar bekler
+    let wait = 0;
+    if ((game.rollSeq ?? 0) !== lastRoll.current) {
+      lastRoll.current = game.rollSeq ?? 0;
+      wait = DICE_MS;
+      if (fresh.length) jumpUntil.current = Math.max(jumpUntil.current, Date.now() + wait);
+    }
     if (fresh.length) {
       lastSeq.current = Math.max(...fresh.map((m) => m.seq));
       for (const m of fresh) queue.current.push({ playerId: m.playerId, to: m.to, kind: m.kind });
@@ -108,9 +119,10 @@ function useMoveAnimator(game: GameState) {
         if (m.kind === 'jump') ms += JUMP_MS + STEP_MS;
         else ms += (((m.kind === 'back' ? m.from - m.to : m.to - m.from) + 40) % 40) * STEP_MS + STEP_MS;
       }
-      markBusy(ms);
+      markBusy(ms + wait);
     }
-  }, [game.moveSeq]); // eslint-disable-line react-hooks/exhaustive-deps
+    else if (wait) markBusy(wait);
+  }, [game.moveSeq, game.rollSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const t = window.setInterval(() => {
@@ -169,7 +181,7 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
   const ownerColor = (id: string | null) => game.players.find((p) => p.id === id)?.color;
 
   return (
-    <div className="board" role="grid" aria-label="Monopoly tahtası">
+    <div className="board rb" role="grid" aria-label="Monopoly tahtası">
       {BOARD.map((sq) => {
         const { row, col } = gridPos(sq.id);
         const prop = game.properties[sq.id];
@@ -190,21 +202,29 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
               prop?.mortgaged ? 'mortgaged' : '',
               owner ? 'owned' : '',
             ].join(' ')}
-            style={{ gridRow: row, gridColumn: col, ...(owner ? { ['--own' as string]: owner } : {}) }}
+            style={{ gridRow: row, gridColumn: col, ['--tc' as string]: squareColor(sq.id), ...(owner ? { ['--own' as string]: owner } : {}) }}
             onClick={() => onSelect(sq.id)}
             aria-label={`${sq.name}${ownerP ? `, sahibi ${ownerP.name}` : ''}`}
           >
             <span className="face">
-            {sq.kind === 'property' && (
-              <span className="band" style={{ background: GROUP_COLORS[sq.group] }}>
-                {prop && <Buildings houses={prop.houses} />}
+              {sq.kind === 'property' && (
+                <span className={`badge${prop && prop.houses > 0 ? ' built' : ''}`} style={{ ['--gc' as string]: GROUP_COLORS[sq.group] }}>
+                  {prop && <Buildings houses={prop.houses} />}
+                </span>
+              )}
+              {sq.kind !== 'property' && <SquareIcon sq={sq} />}
+              <span className="sq-name" style={{ ['--len' as string]: Math.max(7, ...text.name.split(' ').map((w) => w.length)) }}>
+                {text.name.split(' ').map((w, i) => (
+                  <span key={i} className="w">
+                    {w}
+                  </span>
+                ))}
               </span>
-            )}
-            {text.short && <span className="sq-short">{text.short}</span>}
-            <span className={`sq-name${Math.max(...text.name.split(' ').map((w) => w.length)) > 7 ? ' long' : ''}`}>{text.name}</span>
-            {text.sub && <span className="sq-sub">{text.sub}</span>}
-            {prop?.mortgaged && <span className="mort">İP</span>}
-            {owner && <span className="owner" style={{ background: owner }} />}
+              {text.sub && (
+                <span className="price" style={owner ? { background: owner } : undefined}>
+                  {prop?.mortgaged ? 'İPOTEK' : text.sub}
+                </span>
+              )}
             </span>
           </button>
         );
@@ -256,6 +276,7 @@ function Dice({
 }) {
   // Tur geçince motor zarı temizler; son atılan zar ortada görünmeye devam etsin
   const lastDice = useRef<[number, number] | null>(game.dice);
+  const initialSeq = useRef(game.rollSeq ?? 0);
   if (game.dice) lastDice.current = game.dice;
   const dice = game.dice ?? lastDice.current;
   const current = game.players.find((p) => p.id === game.currentPlayerId);
@@ -263,15 +284,31 @@ function Dice({
   return (
     <div className="center-inner">
       <div className="center-title">MONOPOLY</div>
-      {dice && <RollingDice dice={dice} seq={game.rollSeq ?? 0} />}
+      {dice && <RollingDice dice={dice} seq={game.rollSeq ?? 0} initialSeq={initialSeq.current} />}
       {current && game.phase !== 'finished' && game.phase !== 'start-roll' && (
         <div className="turn-info">
           Sıra <b style={{ color: current.color }}>{current.name}</b>
         {turnEndsAt && <TurnClock endsAt={turnEndsAt} />}
         </div>
       )}
+      {game.phase === 'start-roll' && (
+        <div className="start-rolls">
+          <b>Kim başlayacak?</b>
+          {(game.startGroups.find((g) => g.length > 1) ?? []).map((id) => {
+            const p = game.players.find((x) => x.id === id);
+            const v = game.startRolls[id];
+            return (
+              <span key={id} className={id === game.lastRollBy ? 'sr last' : 'sr'} style={{ ['--pc' as string]: p?.color }}>
+                <i className="dot" style={{ background: p?.color }} />
+                {p?.name}
+                <b>{v ?? '…'}</b>
+              </span>
+            );
+          })}
+        </div>
+      )}
       {game.lastCard && (
-        <div className={`drawn drawn-${game.lastCard.deck}`}>
+        <div key={game.rollSeq} className={`drawn drawn-${game.lastCard.deck}`}>
           <b>{game.lastCard.deck === 'chance' ? 'ŞANS' : 'KASA'}</b>
           <span>{game.lastCard.text}</span>
         </div>
@@ -298,48 +335,59 @@ const PIPS: Record<number, number[]> = {
   6: [0, 2, 3, 5, 6, 8],
 };
 
-function Die({ value, rolling }: { value: number; rolling: boolean }) {
+/** Küpün hangi yüzü öne bakınca hangi değer görünür (ön 1, arka 6, sağ 3, sol 4, üst 5, alt 2). */
+const FACE_ROT: Record<number, [number, number]> = {
+  1: [0, 0],
+  6: [0, 180],
+  3: [0, -90],
+  4: [0, 90],
+  5: [-90, 0],
+  2: [90, 0],
+};
+const FACES: { v: number; cls: string }[] = [
+  { v: 1, cls: 'f-front' },
+  { v: 6, cls: 'f-back' },
+  { v: 3, cls: 'f-right' },
+  { v: 4, cls: 'f-left' },
+  { v: 5, cls: 'f-top' },
+  { v: 2, cls: 'f-bottom' },
+];
+
+function Cube({ value, toss, idx }: { value: number; toss: number; idx: number }) {
+  const [bx, by] = FACE_ROT[value] ?? [0, 0];
+  // Her atışta biraz farklı takla: başlangıç açısı atış numarasına göre değişir
+  const kx = 2 + ((toss + idx) % 2);
+  const ky = 1 + ((toss * 7 + idx * 3) % 2);
+  const dir = idx === 0 ? 1 : -1;
+  const to = `rotateX(${bx}deg) rotateY(${by}deg) rotateZ(0deg)`;
+  const from = `rotateX(${bx - kx * 360 - 40}deg) rotateY(${by + dir * (ky * 360 + 55)}deg) rotateZ(${dir * 360}deg)`;
   return (
-    <span className={`die${rolling ? ' rolling' : ''}`} aria-hidden="true">
-      {Array.from({ length: 9 }, (_, i) => (
-        <i key={i} className={PIPS[value]?.includes(i) ? 'pip' : ''} />
-      ))}
+    <span key={toss} className={`die3d${toss ? ' toss' : ''} d${idx}`} aria-hidden="true">
+      <span className="die3d-shadow" />
+      <span className="cube" style={{ ['--to' as string]: to, ['--from' as string]: from }}>
+        {FACES.map((f) => (
+          <span key={f.v} className={`face3d ${f.cls}`}>
+            {Array.from({ length: 9 }, (_, i) => (
+              <i key={i} className={PIPS[f.v]!.includes(i) ? 'pip' : ''} />
+            ))}
+          </span>
+        ))}
+        <span className="core cx" />
+        <span className="core cy" />
+        <span className="core cz" />
+      </span>
     </span>
   );
 }
 
-/** Yeni atışta yarım saniye zar döner, sonra gerçek sonuç görünür. */
-function RollingDice({ dice, seq }: { dice: [number, number]; seq: number }) {
-  const [face, setFace] = useState<[number, number]>(dice);
-  const [rolling, setRolling] = useState(false);
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      setFace(dice);
-      return;
-    }
-    setRolling(true);
-    const spin = window.setInterval(
-      () => setFace([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]),
-      70,
-    );
-    const stop = window.setTimeout(() => {
-      window.clearInterval(spin);
-      setFace(dice);
-      setRolling(false);
-    }, 550);
-    return () => {
-      window.clearInterval(spin);
-      window.clearTimeout(stop);
-      setFace(dice);
-      setRolling(false);
-    };
-  }, [seq]); // eslint-disable-line react-hooks/exhaustive-deps
+/** İki 3B zar: her atışta havaya atılır, takla atar ve gerçek sonuçla durur. */
+function RollingDice({ dice, seq, initialSeq }: { dice: [number, number]; seq: number; initialSeq: number }) {
+  // Sayfa açıldığında görünen eski zar atılmaz; sonraki her atış animasyonlu
+  const tossKey = seq === initialSeq ? 0 : seq;
   return (
-    <div className="dice" aria-label={`Zar: ${dice[0]} ve ${dice[1]}`}>
-      <Die value={face[0]} rolling={rolling} />
-      <Die value={face[1]} rolling={rolling} />
+    <div className="dice3d" aria-label={`Zar: ${dice[0]} ve ${dice[1]}`}>
+      <Cube key={`a${tossKey}`} value={dice[0]} toss={tossKey} idx={0} />
+      <Cube key={`b${tossKey}`} value={dice[1]} toss={tossKey} idx={1} />
     </div>
   );
 }

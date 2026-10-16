@@ -204,6 +204,8 @@ export interface GameState {
   stats?: Record<string, PlayerStats>;
   /** Tur tur oyuncu varlıkları (grafik için). */
   history?: { turn: number; w: Record<string, number> }[];
+  /** Son zarı kim attı (sıra belirleme dahil) */
+  lastRollBy?: string | null;
   /** Her zar atışında artar (arayüz zar animasyonu için). */
   rollSeq: number;
   /** Elenme sırası (ilk elenen başta). */
@@ -226,6 +228,8 @@ export type Action =
   | { type: 'auction-end' }
   /** Sadece sunucu: bağlantısı kopuk oyuncunun sırasını geçirir. */
   | { type: 'skip-turn'; reason?: 'offline' | 'timeout' }
+  /** Sadece sunucu: süresi dolan oyuncu adına otomatik oynar (zar atar, almaz, borcu kapatır). */
+  | { type: 'auto-play'; dice: [number, number]; reason?: 'offline' | 'timeout' }
   /** Sadece sunucu: oda sahibinin attığı oyuncuyu iflas ettirir. */
   | { type: 'kick'; targetId: string }
   | { type: 'auction-start'; playerId: string; squareId: number; startBid?: number }

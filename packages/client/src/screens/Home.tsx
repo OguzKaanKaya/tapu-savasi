@@ -53,7 +53,7 @@ export function Home({ onJoin }: { onJoin: (code: string | null, name: string) =
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} autoFocus />
         </label>
         <label>
-          Oda kodu (boş bırakırsan yeni oda açılır)
+          Oda kodu (isteğe bağlı)
           <input
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
@@ -70,7 +70,7 @@ export function Home({ onJoin }: { onJoin: (code: string | null, name: string) =
         <section className="card">
           <p className="muted">Son odan: <b>{last}</b></p>
           <button type="button" className="secondary" disabled={busy} onClick={() => void go(last)}>
-            Son odaya geri dön
+            Geri dön
           </button>
         </section>
       )}

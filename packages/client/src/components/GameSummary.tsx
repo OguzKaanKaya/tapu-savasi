@@ -20,7 +20,7 @@ function WorthChart({ game }: { game: GameState }) {
   const y = (v: number) => pad.t + (1 - v / niceMax) * (H - pad.t - pad.b);
   const ticks = [0, niceMax / 2, niceMax];
 
-  if (hist.length < 2) return <p className="empty">Grafik için yeterli tur oynanmadı.</p>;
+  if (hist.length < 2) return <p className="empty">Grafik için tur az.</p>;
 
   // Uç etiketleri üst üste binmesin: değere göre sırala, en az 15px aralık bırak
   const lastW = hist[hist.length - 1]!.w;
@@ -152,7 +152,7 @@ export function GameSummary({ game, scores, onClose }: { game: GameState; scores
           </button>
         </div>
 
-        <h3 className="sub-title">Toplam varlık (nakit + arsalar + yapılar)</h3>
+        <h3 className="sub-title">Toplam varlık</h3>
         <WorthChart game={game} />
 
         {awards.length > 0 && (
@@ -212,7 +212,7 @@ export function GameSummary({ game, scores, onClose }: { game: GameState; scores
 
         {scores.length > 0 && (
           <>
-            <h3 className="sub-title">Bu odanın skor tablosu</h3>
+            <h3 className="sub-title">Skor tablosu</h3>
             <ScoreTable scores={scores} />
           </>
         )}

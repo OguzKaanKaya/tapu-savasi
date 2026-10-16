@@ -8,7 +8,7 @@ import { PAWNS, applyAction, createGame, nothingToSell } from '@monopoly/shared'
 import express from 'express';
 import { Server } from 'socket.io';
 import { z } from 'zod';
-import { clientActionSchema, toEngineAction } from './actions';
+import { clientActionSchema, rollFor, toEngineAction } from './actions';
 import { Persistence } from './persistence';
 import { RoomStore, hostOf, type Room } from './rooms';
 
@@ -253,7 +253,10 @@ export function createApp(options: AppOptions = {}): {
           }
         }
       } else {
-        const r = applyAction(cur, { type: 'skip-turn', reason: kind === 'offline' ? 'offline' : 'timeout' });
+        const reason = kind === 'offline' ? 'offline' : 'timeout';
+        // Süresi dolan oyuncu adına oyna: zar at, ilerle, kararları otomatik ver
+        let r = applyAction(cur, { type: 'auto-play', dice: rollFor(cur.doublesCount), reason });
+        if (!r.ok) r = applyAction(cur, { type: 'skip-turn', reason });
         if (r.ok) room.game = r.state;
         // Bir şey değişmediyse (örn. borç ödenemiyor) yeni bir süre ver
         if (!r.ok || (room.game?.turnNo ?? 0) === (cur.turnNo ?? 0)) room.turnDeadline = Date.now() + turnMs;

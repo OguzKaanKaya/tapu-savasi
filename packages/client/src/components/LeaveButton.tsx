@@ -6,7 +6,7 @@ export function LeaveButton({ inProgress, onLeave }: { inProgress: boolean; onLe
   if (inProgress && sure) {
     return (
       <span className="kick-confirm">
-        <span className="small">Oyun sürüyor. Çıkarsan sıran gelince beklenir; aynı kodla geri dönebilirsin.</span>
+        <span className="small">Çıkılsın mı? Aynı kodla dönebilirsin.</span>
         <button type="button" className="danger tiny" onClick={onLeave}>
           Çık
         </button>

@@ -42,13 +42,13 @@ export function PropertyCard({ game, squareId, me }: { game: GameState; squareId
   }
 
   const note: Record<string, string> = {
-    tax: `Bankaya ${'amount' in sq ? money(sq.amount) : ''} ödenir.`,
-    chance: 'Gelen oyuncu Şans destesinden kart çeker.',
-    chest: 'Gelen oyuncu Kasa destesinden kart çeker.',
-    gotojail: 'Gelen oyuncu doğrudan hapse gider.',
-    parking: 'Burada bir şey olmaz.',
-    go: `Geçerken ya da üstüne gelince ${money(game.settings.passGoBonus)} alırsın.`,
-    jail: 'Ziyaret edenlere bir şey olmaz.',
+    tax: `${'amount' in sq ? money(sq.amount) : ''} vergi.`,
+    chance: 'Şans kartı çek.',
+    chest: 'Kasa kartı çek.',
+    gotojail: 'Doğrudan hapse.',
+    parking: 'Mola.',
+    go: `Geçince +${money(game.settings.passGoBonus)}.`,
+    jail: 'Sadece ziyaret.',
   };
 
   return (

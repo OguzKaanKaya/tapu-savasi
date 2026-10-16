@@ -1016,3 +1016,42 @@ describe('çoklu takas teklifleri', () => {
     expect(fails(s, { type: 'trade-accept', playerId: 'a', tradeId: fromC.id })).toMatch(/geçersiz/);
   });
 });
+
+describe('otomatik oynama (süre dolunca)', () => {
+  it('zar atar, boş arsayı almaz, tur geçer', () => {
+    let s = createGame('T', 'a', players, { autoAuction: false });
+    s = ok(s, { type: 'start-roll', playerId: 'a', dice: [6, 6] });
+    s = ok(s, { type: 'start-roll', playerId: 'b', dice: [4, 4] });
+    s = ok(s, { type: 'start-roll', playerId: 'c', dice: [1, 2] });
+    s = ok(s, { type: 'auto-play', dice: [1, 2] }); // 3 Ardahan
+    expect(posOf(s, 'a')).toBe(3);
+    expect(s.properties[3]!.ownerId).toBeNull();
+    expect(s.currentPlayerId).toBe('b');
+  });
+
+  it('kira için eksiye düşerse önce ipotek eder, sonra ev satar; yetmezse iflas eder', () => {
+    let s = started();
+    give(s, 'b', 39);
+    s.properties[39]!.houses = 2; // kira 600
+    give(s, 'a', 1);
+    give(s, 'a', 3);
+    s.properties[1]!.houses = 1;
+    s.properties[3]!.houses = 1;
+    give(s, 'a', 5); // istasyon, ipotek 100
+    s.players[0]!.cash = 400;
+    s.players[0]!.position = 36;
+    s = ok(s, { type: 'auto-play', dice: [1, 2] });
+    // 400 - 600 = -200 → istasyon ipotek (+100) → 2 ev sat (+50) → arsalar ipotek (+60) = +10
+    expect(cashOf(s, 'a')).toBe(10);
+    expect(s.properties[5]!.mortgaged).toBe(true);
+    expect(s.currentPlayerId).toBe('b');
+
+    let t = started();
+    give(t, 'b', 39);
+    t.properties[39]!.houses = 5;
+    t.players[0]!.cash = 100;
+    t.players[0]!.position = 36;
+    t = ok(t, { type: 'auto-play', dice: [1, 2] });
+    expect(t.players[0]!.bankrupt).toBe(true);
+  });
+});

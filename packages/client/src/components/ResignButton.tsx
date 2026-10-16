@@ -22,8 +22,8 @@ export function ResignButton({ game, me, act }: { game: GameState; me: string; a
       <h2>Emin misin?</h2>
       <p className="muted">
         {game.debts.some((d) => d.debtorId === me)
-          ? 'Borçluyken iflas edersen her şey satılır: borç ödenebiliyorsa ödenir ve arsalar bankaya döner, ödenemiyorsa arsaların alacaklıya geçer. Bu geri alınamaz.'
-          : 'İflas edersen oyundan elenirsin. Tüm paran, arsaların, evlerin ve kartların bankaya gider, arsalar sahipsiz kalır. Bu geri alınamaz.'}
+          ? 'Her şeyin satılır, borcun ödenir. Geri alınamaz.'
+          : 'Her şeyin bankaya gider. Geri alınamaz.'}
       </p>
       <div className="row">
         <button
@@ -34,7 +34,7 @@ export function ResignButton({ game, me, act }: { game: GameState; me: string; a
             setConfirm(false);
           }}
         >
-          Evet, iflas et
+          İflas et
         </button>
         <button type="button" className="secondary" onClick={() => setConfirm(false)}>
           Vazgeç

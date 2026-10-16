@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { check, type ClientAction } from '../legal';
 import { grantSentence, scopePlace, usesText } from '../capText';
 import { GROUP_COLORS, GROUP_NAMES, groupLabel, money, squareColor } from '../theme';
+import { fromName, toName } from '../tr';
 
 interface Props {
   game: GameState;
@@ -117,16 +118,6 @@ interface Draft {
   replaces?: number;
 }
 
-/** Kısa özet: "50 para, Konya ⇄ Kars" */
-function shortBundle(b: TradeBundle): string {
-  const parts: string[] = [];
-  if (b.cash) parts.push(`${money(b.cash)} para`);
-  for (const id of b.squares) parts.push(BOARD[id]!.name);
-  if (b.jailCards) parts.push(`${b.jailCards} kart`);
-  if (b.grants.length) parts.push(`${b.grants.length} kapitülasyon`);
-  return parts.join(', ') || 'hiçbir şey';
-}
-
 export function TradePanel({ game, me, act }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
@@ -159,29 +150,25 @@ export function TradePanel({ game, me, act }: Props) {
         <h2 className="panel-title left">Takaslar</h2>
         {canTrade && (
           <button type="button" className="small-btn" onClick={() => setDraft({})}>
-            + Teklif oluştur
+            + Teklif
           </button>
         )}
       </div>
 
-      {trades.length === 0 && <p className="empty">{canTrade ? 'Bekleyen takas yok' : 'Şu an takas yapılamaz'}</p>}
+      {trades.length === 0 && <p className="empty">Takas yok</p>}
 
-      {incoming.length > 0 && <h3 className="sub-title">Sana gelen ({incoming.length})</h3>}
-      {incoming.map((t) => (
+            {incoming.map((t) => (
         <button key={t.id} type="button" className="trade-row incoming" onClick={() => setOpenId(t.id!)}>
-          <b>{name(t.fromId)}</b>
           <span className="tr-sum">
-            verir: {shortBundle(t.give)} · ister: {shortBundle(t.take)}
+            <b>{fromName(name(t.fromId))}</b> teklif var
           </span>
           <span className="tr-open">Aç</span>
         </button>
       ))}
-      {outgoing.length > 0 && <h3 className="sub-title">Gönderdiğin ({outgoing.length})</h3>}
-      {outgoing.map((t) => (
+            {outgoing.map((t) => (
         <div key={t.id} className="trade-row outgoing">
-          <b>→ {name(t.toId)}</b>
           <span className="tr-sum">
-            verirsin: {shortBundle(t.give)} · istersin: {shortBundle(t.take)}
+            <b>{toName(name(t.toId))}</b> teklif gönderdin
           </span>
           <span className="tr-actions">
             <button type="button" className="secondary tiny" onClick={() => setOpenId(t.id!)}>
@@ -193,13 +180,13 @@ export function TradePanel({ game, me, act }: Props) {
           </span>
         </div>
       ))}
-      {others.length > 0 && <p className="muted small">Diğer oyuncular arasında {others.length} teklif bekliyor.</p>}
+      {others.length > 0 && <p className="muted small">Başkaları arasında {others.length} teklif var.</p>}
 
       {open && open.toId === me && (
         <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && setOpenId(null)}>
           <section className="panel offer-modal" role="dialog" aria-label="Gelen takas teklifi">
             <div className="panel-head">
-              <h2 className="panel-title left">{name(open.fromId)} sana takas teklif ediyor</h2>
+              <h2 className="panel-title left">{fromName(name(open.fromId))} teklif</h2>
               <button type="button" className="icon-btn" aria-label="Kapat (teklif durur)" title="Kapat, teklif durur" onClick={() => setOpenId(null)}>
                 ×
               </button>
@@ -207,7 +194,7 @@ export function TradePanel({ game, me, act }: Props) {
             <div className="tv-sides">
               <div className="tv-side">
                 <div className="tv-head">
-                  <b>{name(open.fromId)}</b> sana verir
+                  <b>{name(open.fromId)}</b> verir
                 </div>
                 <BundleView b={open.give} giver={name(open.fromId)} receiver={name(me)} />
               </div>
@@ -255,7 +242,6 @@ export function TradePanel({ game, me, act }: Props) {
                 Reddet
               </button>
             </div>
-            <p className="muted small center-text">Kapatırsan teklif durur, sonra Takaslar bölümünden açabilirsin.</p>
           </section>
         </div>
       )}
@@ -264,7 +250,7 @@ export function TradePanel({ game, me, act }: Props) {
         <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && setOpenId(null)}>
           <section className="panel offer-modal" role="dialog" aria-label="Gönderdiğin takas teklifi">
             <div className="panel-head">
-              <h2 className="panel-title left">{name(open.toId)} oyuncusuna gönderdiğin teklif</h2>
+              <h2 className="panel-title left">{toName(name(open.toId))} teklifin</h2>
               <button type="button" className="icon-btn" aria-label="Kapat" onClick={() => setOpenId(null)}>
                 ×
               </button>
@@ -278,12 +264,11 @@ export function TradePanel({ game, me, act }: Props) {
               </div>
               <div className="tv-side">
                 <div className="tv-head">
-                  <b>{name(open.toId)}</b> sana verir
+                  <b>{name(open.toId)}</b> verir
                 </div>
                 <BundleView b={open.take} giver={name(open.toId)} receiver={name(me)} />
               </div>
             </div>
-            <p className="muted small center-text">{name(open.toId)} cevap verene kadar teklif bekler.</p>
             <div className="row offer-actions">
               <button type="button" className="secondary" onClick={() => setOpenId(null)}>
                 Kapat
@@ -296,7 +281,7 @@ export function TradePanel({ game, me, act }: Props) {
                   setOpenId(null);
                 }}
               >
-                Teklifi geri çek
+                Geri çek
               </button>
             </div>
           </section>
@@ -339,7 +324,6 @@ export function TradePanel({ game, me, act }: Props) {
               );
             })}
           </ul>
-          <p className="muted small">Her geçişte bir hak düşer. Arsa el değiştirirse o arsaya verilen hak biter.</p>
         </>
       )}
     </section>
@@ -366,7 +350,7 @@ function Composer({ game, me, act, onClose, draft }: Props & { onClose: () => vo
   return (
     <section className="panel composer" role="dialog" aria-label="Takas teklifi">
       <div className="panel-head">
-        <h2 className="panel-title left">{revising ? 'Karşı teklif (revize)' : 'Takas teklifi'}</h2>
+        <h2 className="panel-title left">{revising ? 'Karşı teklif' : 'Takas teklifi'}</h2>
         <button type="button" className="icon-btn" aria-label="Kapat" onClick={onClose}>
           ×
         </button>
@@ -422,7 +406,7 @@ function Composer({ game, me, act, onClose, draft }: Props & { onClose: () => vo
           onClose();
         }}
       >
-        {revising ? 'Karşı teklifi gönder' : 'Teklifi gönder'}
+        Gönder
       </button>
       {!c.ok && <p className="muted small center-text">{c.reason}</p>}
     </section>
@@ -564,7 +548,6 @@ function Side({
 
       <div className="field">
         <span className="field-label">Kapitülasyon</span>
-        <span className="muted small">{receiverName}, {giverName} arsalarına gelince indirimli kira öder.</span>
         {bundle.grants.map((g, i) => (
           <div key={i} className="grant-card">
             <span>{grantSentence(g.scope, giverName, receiverName, g.discountPct, g.uses)}</span>

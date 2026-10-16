@@ -27,6 +27,9 @@ Arkadaşlarınla telefon ve bilgisayardan linkle oynayacağın Türkiye illeri t
 - Takas: aynı anda birden çok teklif, turlar boyunca durur; gelen teklif açılır (kabul / reddet / revize et / kapat).
 - Animasyon: piyonlar tahta üstünde serbest katmanda; yürüyerek ya da (hapis, yer değiştirme) uçarak gider; para değişimleri +/- rozetle akarak değişir.
 - Cila: piyonlar kare kare yürür, zar animasyonu, sesler (kapatılabilir), sıra sana gelince titreşim, kazanan ekranı ve sıralama, lobide oyun ayarları (başlangıç parası, maaş, hapis cezası, açık artırma süresi). Üst sıradaki arsa adları düz okunur.
+- Tahta: Richup tarzı yuvarlak kareler, grup rengi rozet, fiyat hapı, özel kareler ve köşeler için SVG simgeler.
+- Zar: iki 3B zar takla atarak düşer (sıra belirlemede de); piyon zar durunca yürür.
+- Süre dolunca otomatik oynama: zar atılır, piyon ilerler, boş arsa alınmaz, kira ödenir; para yetmezse önce ipotek, sonra ev satışı, olmazsa iflas.
 - Kopan oyuncu: sırası gelince 60 sn geri sayım (DISCONNECT_SECONDS), süre bitince sıra geçer. Oda sahibi oyuncu atabilir (oyunda iflas kuralıyla elenir).
 
 ## Çalıştırma

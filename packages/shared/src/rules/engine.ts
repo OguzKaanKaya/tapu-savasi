@@ -608,6 +608,8 @@ function handle(state: GameState, a: Action): string | null {
       return bid(state, a.playerId, a.amount);
     case 'choose':
       return choose(state, a.playerId, a.targetId, a.squareId);
+    case 'auto-play':
+      return autoPlay(state, a.dice, a.reason ?? 'timeout');
     case 'skip-turn':
       return skipTurn(state, a.reason ?? 'offline');
     case 'kick':
@@ -668,6 +670,9 @@ function startRoll(state: GameState, playerId: string, dice: [number, number]): 
 
   const total = dice[0] + dice[1];
   state.startRolls[playerId] = total;
+  state.dice = dice;
+  state.rollSeq = (state.rollSeq ?? 0) + 1;
+  state.lastRollBy = playerId;
   log(state, `${player(state, playerId).name} sıra zarı: ${total}`);
 
   if (!group.every((id) => state.startRolls[id] !== undefined)) return null;
@@ -704,6 +709,7 @@ function roll(state: GameState, playerId: string, dice: [number, number]): strin
 
   state.dice = dice;
   state.rollSeq = (state.rollSeq ?? 0) + 1;
+  state.lastRollBy = state.currentPlayerId;
   const isDouble = dice[0] === dice[1];
   state.doublesCount = isDouble ? state.doublesCount + 1 : 0;
   if (isDouble) st(state, p.id).doubles += 1;
@@ -830,6 +836,77 @@ function skipTurn(state: GameState, reason: 'offline' | 'timeout'): string | nul
   }
 }
 
+/**
+ * Süresi dolan oyuncu adına oynar: zar atmadıysa atar ve ilerler, boş arsayı almaz,
+ * borca düşerse önce arsa ipotek eder, sonra ev satar; yine eksi kalırsa iflas eder. Sonra sıra geçer.
+ */
+function autoPlay(state: GameState, dice: [number, number], reason: 'offline' | 'timeout'): string | null {
+  const p = current(state);
+  const startTurn = state.turnNo ?? 0;
+  const why = reason === 'timeout' ? 'süresi doldu' : 'bağlantısı koptu';
+  if (state.phase === 'roll') {
+    log(state, `${p.name}: ${why}, zar otomatik atıldı.`);
+    const err = roll(state, p.id, dice);
+    if (err) return err;
+  } else if (state.phase === 'jail') {
+    log(state, `${p.name}: ${why}, zar otomatik atıldı.`);
+    const err = jailRoll(state, p.id, dice);
+    if (err) return err;
+  } else if (!['decision', 'choose', 'debt', 'end-turn'].includes(state.phase)) {
+    return 'Bu fazda otomatik oynanamaz';
+  }
+  // Tur bitene kadar kararları otomatik ver (açık artırma çıkarsa o bitince devam edilir)
+  for (let i = 0; i < 12; i++) {
+    if ((state.turnNo ?? 0) !== startTurn || p.bankrupt) return null;
+    switch (state.phase) {
+      case 'decision':
+        decline(state, p.id);
+        continue;
+      case 'choose':
+        if (state.pendingChoice) {
+          const c = state.pendingChoice;
+          choose(state, c.playerId, c.kind === 'swap' ? String(c.options[0]) : undefined, c.kind === 'freeHouse' ? Number(c.options[0]) : undefined);
+        }
+        continue;
+      case 'debt':
+        for (const d of [...state.debts]) autoLiquidate(state, player(state, d.debtorId));
+        settleDebts(state);
+        if (state.phase === 'debt') {
+          for (const d of [...state.debts]) {
+            const dp = player(state, d.debtorId);
+            if (!dp.bankrupt && dp.cash < 0) declareBankruptcy(state, dp.id);
+          }
+        }
+        continue;
+      case 'roll':
+      case 'end-turn':
+        nextTurn(state);
+        return null;
+      default:
+        return null; // açık artırma, oyun sonu
+    }
+  }
+  return null;
+}
+
+/** Para eksideyken: önce yapısız gruptaki arsaları ipotek et, sonra evleri dengeli sat. */
+function autoLiquidate(state: GameState, p: Player) {
+  for (let guard = 0; guard < 200 && p.cash < 0; guard++) {
+    const mine = Object.values(state.properties).filter((x) => x.ownerId === p.id);
+    const toMortgage = mine.find((x) => !x.mortgaged && !(groupOf(x.squareId) ?? [x.squareId]).some((g) => state.properties[g]!.houses > 0));
+    if (toMortgage) {
+      setMortgage(state, p.id, toMortgage.squareId, true);
+      continue;
+    }
+    const withHouses = mine.filter((x) => x.houses > 0).sort((a, b) => b.houses - a.houses)[0];
+    if (withHouses) {
+      sellHouse(state, p.id, withHouses.squareId);
+      continue;
+    }
+    break;
+  }
+}
+
 /** Oda sahibinin attığı oyuncu: borcu varsa iflas kuralıyla, yoksa her şeyi bankaya vererek elenir. */
 function kick(state: GameState, targetId: string): string | null {
   if (['lobby', 'start-roll', 'finished'].includes(state.phase)) return 'Şu an oyuncu atılamaz';
@@ -903,6 +980,7 @@ function jailRoll(state: GameState, playerId: string, dice: [number, number]): s
   const p = current(state);
   state.dice = dice;
   state.rollSeq = (state.rollSeq ?? 0) + 1;
+  state.lastRollBy = state.currentPlayerId;
   const sum = dice[0] + dice[1];
   log(state, `${p.name} hapiste zar attı: ${dice[0]} + ${dice[1]}`);
 

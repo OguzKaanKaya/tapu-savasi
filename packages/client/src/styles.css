@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&family=Barlow+Semi+Condensed:wght@600;700;800&display=swap');
 
 :root {
   color-scheme: dark;
@@ -656,3 +656,168 @@ h1 { letter-spacing: 0.01em; }
 .offer-actions { justify-content: stretch; }
 .offer-actions button { flex: 1; }
 .trade-row .tr-actions { display: inline-flex; gap: 6px; }
+
+/* =================== Richup tarzı tahta =================== */
+.board.rb {
+  --gap: max(0.45cqw, 2px);
+  gap: var(--gap);
+  padding: var(--gap);
+  border: 0;
+  border-radius: max(1.6cqw, 10px);
+  background: #0e0b1d;
+}
+.rb .sq {
+  border-radius: max(0.9cqw, 4px);
+  background: color-mix(in srgb, var(--tc) 19%, #231e3f);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+}
+.rb .sq:hover { background: color-mix(in srgb, var(--tc) 22%, #2b2550); }
+.rb .sq.owned { background: color-mix(in srgb, var(--own) 30%, #231e3f); box-shadow: inset 0 0 0 max(0.25cqw, 1.5px) color-mix(in srgb, var(--own) 85%, #fff); }
+.rb .sq.owned:hover { background: color-mix(in srgb, var(--own) 40%, #2b2550); }
+.rb .sq.mortgaged { filter: grayscale(0.85) brightness(0.7); }
+.rb .sq.selected { outline: max(0.35cqw, 2px) solid #fff; outline-offset: -1px; }
+.rb .face {
+  justify-content: flex-start;
+  gap: 0.5cqw;
+  padding: 0.7cqw 0.25cqw 0.6cqw;
+}
+.rb .side-top .face { flex-direction: column-reverse; }
+.rb .sq-name {
+  font-family: 'Barlow Semi Condensed', 'Rubik', sans-serif;
+  font-weight: 700;
+  font-size: max(min(1.42cqw, calc(13cqw / var(--len, 7))), 5px);
+  line-height: 1.02;
+  padding: 0;
+  letter-spacing: 0.01em;
+  color: #f1eeff;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  max-width: 100%;
+}
+.rb .sq-name .w { display: inline-block; white-space: nowrap; margin: 0 0.12em; }
+.rb .corner .sq-name { --len: 7; }
+.rb .price {
+  margin-top: auto;
+  font-family: 'Barlow Semi Condensed', 'Rubik', sans-serif;
+  font-weight: 700;
+  font-size: max(1.3cqw, 6.5px);
+  line-height: 1;
+  padding: 0.35cqw 0.7cqw;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.38);
+  color: #fff;
+  white-space: nowrap;
+}
+.rb .side-top .price { margin-top: 0; margin-bottom: auto; }
+.rb .badge {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1cqw;
+  min-width: max(3.1cqw, 12px);
+  height: max(3.1cqw, 12px);
+  padding: 0 0.3cqw;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gc) 55%, #fff), var(--gc) 65%);
+  box-shadow: 0 0 0 max(0.25cqw, 1.5px) rgba(255, 255, 255, 0.85), 0 0.3cqw 0.8cqw rgba(0, 0, 0, 0.45);
+}
+.rb .badge.built { background: color-mix(in srgb, var(--gc) 35%, #15122b); }
+.rb .badge .bld { width: max(1.9cqw, 7px); height: max(1.9cqw, 7px); }
+.rb .badge .hotel-svg { width: max(3.6cqw, 13px); height: max(2.3cqw, 8px); }
+.rb .ico { flex: none; width: max(3.8cqw, 14px); height: max(3.8cqw, 14px); filter: drop-shadow(0 0.3cqw 0.5cqw rgba(0, 0, 0, 0.4)); }
+.rb .sq-chance .ico, .rb .sq-chest .ico { width: max(4.6cqw, 17px); height: max(4.6cqw, 17px); margin-top: 0.6cqw; }
+.rb .sq-chance .sq-name { color: #ff9ccb; }
+.rb .sq-chest .sq-name { color: #ffc77a; }
+.rb .sq-chance, .rb .sq-chest, .rb .sq-tax { --tc: #3b3466; }
+/* köşeler */
+.rb .corner { background: #2a2350; }
+.rb .corner .face { justify-content: center; align-items: center; gap: 0.6cqw; padding: 0.5cqw; }
+.rb .corner .ico { width: max(6.2cqw, 22px); height: max(6.2cqw, 22px); }
+.rb .corner .sq-name { font-size: max(1.65cqw, 7px); font-weight: 800; letter-spacing: 0.02em; margin: 0; }
+.rb .sq-go { background: color-mix(in srgb, #2fbf71 18%, #231e3f); }
+.rb .sq-gotojail { background: color-mix(in srgb, #e5484d 16%, #231e3f); }
+.rb .sq-parking { background: color-mix(in srgb, #2d7fe0 16%, #231e3f); }
+.rb .sq-jail { background: color-mix(in srgb, #ffcf5c 12%, #231e3f); }
+.rb .center {
+  border-radius: max(1cqw, 6px);
+  background:
+    radial-gradient(circle at 50% 42%, rgba(124, 92, 255, 0.16), transparent 60%),
+    #17132e;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+.rb .band, .rb .owner, .rb .mort, .rb .sq-short, .rb .sq-sub { display: none; }
+
+/* sıra belirleme */
+.start-rolls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.8cqw 1.2cqw; font-size: max(1.7cqw, 11px); }
+.start-rolls > b { width: 100%; font-size: max(2.1cqw, 13px); }
+.start-rolls .sr { display: inline-flex; align-items: center; gap: 0.6cqw; padding: 0.4cqw 1cqw; border-radius: 999px; background: rgba(255, 255, 255, 0.06); }
+.start-rolls .sr b { min-width: 1.4em; text-align: center; color: #fff; }
+.start-rolls .sr.last { box-shadow: 0 0 0 2px var(--pc); background: color-mix(in srgb, var(--pc) 22%, transparent); }
+.drawn { animation: drawn-in 0.35s 1.1s ease-out both; }
+@keyframes drawn-in { from { opacity: 0; transform: translateY(1cqw) scale(0.95); } to { opacity: 1; transform: none; } }
+
+/* =================== 3B zar =================== */
+.dice3d { display: flex; gap: 3.2cqw; padding: 1.4cqw 0 0.6cqw; }
+.die3d { --s: max(7.4cqw, 34px); position: relative; width: var(--s); height: var(--s); display: block; perspective: calc(var(--s) * 5); }
+.die3d .cube {
+  position: absolute; inset: 0; transform-style: preserve-3d;
+  transform: var(--to);
+}
+.face3d {
+  position: absolute; inset: 0; display: grid;
+  grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+  padding: 14%;
+  border-radius: 16%;
+  background: radial-gradient(circle at 30% 25%, #ffffff 0%, #f1efff 45%, #d6d2ee 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08), inset 0 -0.4cqw 0.8cqw rgba(60, 40, 120, 0.18);
+  backface-visibility: hidden;
+}
+.face3d i { display: block; }
+.face3d i.pip { width: 74%; height: 74%; margin: auto; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #4a3f7a, #15102e 70%); box-shadow: inset 0 0.15cqw 0.2cqw rgba(0, 0, 0, 0.6); }
+.face3d.f-front i.pip { background: radial-gradient(circle at 40% 35%, #ff6b7a, #b3122a 70%); width: 92%; height: 92%; }
+.f-front { transform: translateZ(calc(var(--s) / 2)); }
+.f-back { transform: rotateY(180deg) translateZ(calc(var(--s) / 2)); }
+.f-right { transform: rotateY(90deg) translateZ(calc(var(--s) / 2)); }
+.f-left { transform: rotateY(-90deg) translateZ(calc(var(--s) / 2)); }
+.f-top { transform: rotateX(90deg) translateZ(calc(var(--s) / 2)); }
+.f-bottom { transform: rotateX(-90deg) translateZ(calc(var(--s) / 2)); }
+/* yuvarlak köşelerin arkası boş görünmesin diye iç çekirdek */
+.core { position: absolute; inset: 4%; background: #cfcbe8; border-radius: 10%; }
+.core.cx { transform: rotateY(90deg); }
+.core.cy { transform: rotateX(90deg); }
+.die3d-shadow {
+  position: absolute; left: 8%; right: 8%; bottom: -14%; height: 22%;
+  border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), transparent);
+  filter: blur(1px);
+}
+.die3d.toss { animation: die-toss 1.1s cubic-bezier(0.25, 0.6, 0.35, 1) both; }
+.die3d.toss.d1 { animation-name: die-toss-b; }
+.die3d.toss .cube { animation: die-tumble 1.1s cubic-bezier(0.15, 0.55, 0.25, 1) both; }
+.die3d.toss .die3d-shadow { animation: die-shadow 1.1s ease-out both; }
+@keyframes die-tumble { from { transform: var(--from); } to { transform: var(--to); } }
+@keyframes die-toss {
+  0% { transform: translate(-14cqw, 4cqw) scale(0.7); }
+  35% { transform: translate(-5cqw, -6cqw) scale(1.12); }
+  62% { transform: translate(0, 0) scale(1); }
+  76% { transform: translate(0.6cqw, -1.6cqw) scale(1.03); }
+  90% { transform: translate(0.2cqw, 0) scale(1); }
+  100% { transform: none; }
+}
+@keyframes die-toss-b {
+  0% { transform: translate(14cqw, 5cqw) scale(0.7); }
+  38% { transform: translate(5cqw, -7cqw) scale(1.12); }
+  64% { transform: translate(0, 0) scale(1); }
+  78% { transform: translate(-0.6cqw, -1.3cqw) scale(1.03); }
+  92% { transform: translate(-0.2cqw, 0) scale(1); }
+  100% { transform: none; }
+}
+@keyframes die-shadow {
+  0% { opacity: 0.2; transform: scale(0.6); }
+  35% { opacity: 0.25; transform: scale(0.5) translateY(4cqw); }
+  62%, 100% { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .die3d.toss, .die3d.toss .cube, .die3d.toss .die3d-shadow { animation-duration: 0.01s; }
+}

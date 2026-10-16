@@ -124,7 +124,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
               <Pawn pawn={bankruptShow.pawn} color={bankruptShow.color} size={64} />
             </span>
             <h2>{bankruptShow.name} iflas etti!</h2>
-            <p>Parası bitti, oyundan elendi.</p>
+            <p>Elendi.</p>
           </div>
         </div>
       )}

@@ -74,7 +74,7 @@ export function AuctionModal({ game, me, auctionEndsAt, act }: Props) {
             </div>
             {canBid ? (
               <>
-                <small className="muted">Teklif ver (paran {money(player!.cash)})</small>
+                <small className="muted">Paran {money(player!.cash)}</small>
                 <div className="bid-grid">{quick.map((q) => bidBtn(q.amount, q.label))}</div>
                 <form
                   className="row"
@@ -92,7 +92,7 @@ export function AuctionModal({ game, me, auctionEndsAt, act }: Props) {
                 </form>
               </>
             ) : (
-              <p className="muted small">{auc.sellerId === me ? 'Bu senin arsan, teklif veremezsin.' : 'İzliyorsun.'}</p>
+              <p className="muted small">{auc.sellerId === me ? 'Senin arsan.' : 'İzliyorsun.'}</p>
             )}
             <ul className="bid-history">
               {bids.length === 0 && <li className="muted">Henüz teklif yok</li>}

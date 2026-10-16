@@ -240,7 +240,7 @@ describe('kopan oyuncu ve atma', () => {
     const a = await mk('Ayşe', 'token-ayse-1111');
     const code = a2.rooms.codes()[0]!;
     const b = await mk('Can', 'token-can--2222', code);
-    const st = await emit<{ ok: boolean }>(a.socket, 'game:start', { autoAuction: true });
+    const st = await emit<{ ok: boolean }>(a.socket, 'game:start', { autoAuction: false });
     expect(st.ok).toBe(true);
     for (let i = 0; i < 20 && a.latest()!.phase === 'start-roll'; i++) {
       for (const c of [a, b]) await emit(c.socket, 'game:action', { type: 'start-roll' });
@@ -338,14 +338,15 @@ describe('sıra süresi', () => {
     const a = await mk('Ayşe', 'token-ayse-timer1');
     const code = a2.rooms.codes()[0]!;
     const b = await mk('Can', 'token-can--timer2', code);
-    await emit(a.socket, 'game:start', { autoAuction: true });
+    await emit(a.socket, 'game:start', { autoAuction: false });
     for (let i = 0; i < 20 && a.latest()?.phase !== 'roll'; i++) {
       for (const c of [a, b]) await emit(c.socket, 'game:action', { type: 'start-roll' });
       await sleep(20);
     }
     const first = a.latest()!.currentPlayerId;
     await waitFor(() => a.latest()!.currentPlayerId !== first, 4000);
-    expect(a.latest()!.log.some((l) => l.includes('süresi dolduğu için'))).toBe(true);
+    expect(a.latest()!.log.some((l) => l.includes('süresi doldu, zar otomatik atıldı'))).toBe(true);
+    expect(a.latest()!.log.some((l) => l.includes('zar attı'))).toBe(true);
     await a2.io.close();
   });
 });

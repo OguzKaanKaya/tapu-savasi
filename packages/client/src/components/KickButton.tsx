@@ -13,7 +13,7 @@ export function KickButton({ name, inGame, onKick }: { name: string; inGame: boo
   return (
     <span className="kick-confirm">
       <span className="small">
-        {name} atılsın mı?{inGame ? ' Oyundan elenir (iflas kuralı).' : ''}
+        {name} atılsın mı?{inGame ? ' İflas eder.' : ''}
       </span>
       <button
         type="button"
