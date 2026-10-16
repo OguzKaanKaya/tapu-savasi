@@ -51,61 +51,107 @@ interface Props {
   turnEndsAt?: number | null;
 }
 
-const STEP_MS = 140;
+const STEP_MS = 150;
+const JUMP_MS = 700;
+
+/** Izgaradaki bir sütun/satırın başlangıcı ve genişliği (1.7fr + 9×1fr + 1.7fr = 12.4). */
+function track(i: number): { start: number; size: number } {
+  if (i === 1) return { start: 0, size: 1.7 };
+  if (i === 11) return { start: 10.7, size: 1.7 };
+  return { start: 1.7 + (i - 2), size: 1 };
+}
+
+/** Karenin merkezi, tahtanın yüzdesi olarak. */
+function centerOf(pos: number): { x: number; y: number } {
+  const { row, col } = gridPos(pos);
+  const c = track(col);
+  const r = track(row);
+  return { x: ((c.start + c.size / 2) / 12.4) * 100, y: ((r.start + r.size / 2) / 12.4) * 100 };
+}
+
+/** Aynı karedeki piyonları biraz yana açar (cqw). */
+const SPREAD: [number, number][][] = [
+  [[0, 0]],
+  [[-1.6, 0], [1.6, 0]],
+  [[-1.6, -1.4], [1.6, -1.4], [0, 1.6]],
+  [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]],
+  [[-1.8, -1.6], [1.8, -1.6], [0, 0], [-1.8, 1.6], [1.8, 1.6]],
+  [[-1.8, -1.8], [0, -1.8], [1.8, -1.8], [-1.8, 1.8], [0, 1.8], [1.8, 1.8]],
+];
+
+interface Job {
+  playerId: string;
+  to: number;
+  kind: 'walk' | 'back' | 'jump';
+}
 
 /**
- * Piyonları kare kare yürütür: ileriye 12 kareye kadar hareket adım adım gösterilir,
- * hapse gitme ve uzak sıçramalar doğrudan yapılır.
+ * Sunucudan gelen hareket kayıtlarını sırayla oynatır: ileri/geri kare kare yürür,
+ * hapse gitme ve yer değiştirme uçarak olur. Böylece piyon hiç ışınlanmaz.
  */
-function useAnimatedPositions(players: Player[]): Record<string, number> {
-  const [pos, setPos] = useState<Record<string, number>>(() => Object.fromEntries(players.map((p) => [p.id, p.position])));
-  const targets = useRef<Record<string, number>>({});
+function useMoveAnimator(game: GameState) {
+  const [shown, setShown] = useState<Record<string, number>>(() => Object.fromEntries(game.players.map((p) => [p.id, p.position])));
+  const [flying, setFlying] = useState<Record<string, boolean>>({});
+  const lastSeq = useRef<number>(game.moveSeq ?? 0);
+  const queue = useRef<Job[]>([]);
+  const jumpUntil = useRef(0);
 
   useEffect(() => {
-    setPos((prev) => {
-      const next = { ...prev };
-      for (const p of players) {
-        const cur = prev[p.id];
-        if (cur === undefined || cur === p.position) {
-          next[p.id] = p.position;
-          delete targets.current[p.id];
-          continue;
-        }
-        const dist = (p.position - cur + 40) % 40;
-        const walk = dist > 0 && dist <= 12 && !(p.inJail && p.position === 10);
-        if (walk) targets.current[p.id] = p.position;
-        else {
-          next[p.id] = p.position;
-          delete targets.current[p.id];
-        }
-      }
-      return next;
-    });
-  }, [players]);
+    const fresh = (game.moves ?? []).filter((m) => m.seq > lastSeq.current);
+    if (fresh.length) {
+      lastSeq.current = Math.max(...fresh.map((m) => m.seq));
+      for (const m of fresh) queue.current.push({ playerId: m.playerId, to: m.to, kind: m.kind });
+    }
+  }, [game.moveSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const t = window.setInterval(() => {
-      if (Object.keys(targets.current).length === 0) return;
-      setPos((prev) => {
-        const next = { ...prev };
-        for (const [id, to] of Object.entries(targets.current)) {
-          if (next[id] === to) {
-            delete targets.current[id];
-            continue;
+      if (Date.now() < jumpUntil.current) return;
+      const job = queue.current[0];
+      if (!job) {
+        // Kuyruk boşsa gerçek konumla eşitle (kayıtsız değişiklikler için)
+        setFlying((f) => (Object.keys(f).length ? {} : f));
+        setShown((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const p of game.players) {
+            if (next[p.id] !== p.position) {
+              next[p.id] = p.position;
+              changed = true;
+            }
           }
-          next[id] = ((next[id] ?? to) + 1) % 40;
+          return changed ? next : prev;
+        });
+        return;
+      }
+      if (job.kind === 'jump') {
+        setFlying((f) => ({ ...f, [job.playerId]: true }));
+        setShown((prev) => ({ ...prev, [job.playerId]: job.to }));
+        jumpUntil.current = Date.now() + JUMP_MS;
+        queue.current.shift();
+        return;
+      }
+      setFlying((f) => (f[job.playerId] ? { ...f, [job.playerId]: false } : f));
+      setShown((prev) => {
+        const cur = prev[job.playerId] ?? job.to;
+        if (cur === job.to) {
+          queue.current.shift();
+          return prev;
         }
-        return next;
+        const step = job.kind === 'back' ? -1 : 1;
+        const nxt = (cur + step + 40) % 40;
+        if (nxt === job.to) queue.current.shift();
+        return { ...prev, [job.playerId]: nxt };
       });
     }, STEP_MS);
     return () => window.clearInterval(t);
-  }, []);
+  }, [game.players]);
 
-  return pos;
+  return { shown, flying };
 }
 
 export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEndsAt }: Props) {
-  const shown = useAnimatedPositions(game.players);
+  const { shown, flying } = useMoveAnimator(game);
   const playersBySquare = new Map<number, typeof game.players>();
   for (const p of game.players) {
     if (p.bankrupt) continue;
@@ -119,7 +165,6 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
       {BOARD.map((sq) => {
         const { row, col } = gridPos(sq.id);
         const prop = game.properties[sq.id];
-        const here = playersBySquare.get(sq.id) ?? [];
         const text = label(sq);
         const corner = [0, 10, 20, 30].includes(sq.id);
         const owner = prop?.ownerId ? ownerColor(prop.ownerId) : undefined;
@@ -152,19 +197,37 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
             {text.sub && <span className="sq-sub">{text.sub}</span>}
             {prop?.mortgaged && <span className="mort">İP</span>}
             {owner && <span className="owner" style={{ background: owner }} />}
-            {here.length > 0 && (
-              <span className="tokens">
-                {here.map((p) => (
-                  <span key={p.id} className={`token-wrap${p.id === game.currentPlayerId ? ' active' : ''}`}>
-                    <Pawn pawn={p.pawn} color={p.color} title={p.name} />
-                  </span>
-                ))}
-              </span>
-            )}
             </span>
           </button>
         );
       })}
+      <div className="token-layer" aria-hidden="true">
+        {[...playersBySquare.entries()].flatMap(([pos, list]) =>
+          list.map((p, i) => {
+            const c = centerOf(pos);
+            const [dx, dy] = (SPREAD[Math.min(list.length, 6) - 1] ?? SPREAD[0]!)[i] ?? [0, 0];
+            const classes = ['piece', p.id === game.currentPlayerId ? 'active' : '', flying[p.id] ? 'flying' : '', p.id === me ? 'mine' : '']
+              .filter(Boolean)
+              .join(' ');
+            return (
+              <span
+                key={p.id}
+                className={classes}
+                style={{
+                  left: `${c.x}%`,
+                  top: `${c.y}%`,
+                  ['--dx' as string]: `${dx}cqw`,
+                  ['--dy' as string]: `${dy}cqw`,
+                  ['--pc' as string]: p.color,
+                }}
+                title={p.name}
+              >
+                <Pawn pawn={p.pawn} color="#ffffff" />
+              </span>
+            );
+          }),
+        )}
+      </div>
       <div className="center">
         <Dice game={game} stage={stage} onOpenTrade={onOpenTrade} turnEndsAt={turnEndsAt ?? null} />
       </div>

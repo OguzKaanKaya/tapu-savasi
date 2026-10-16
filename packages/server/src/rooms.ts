@@ -66,6 +66,8 @@ export interface Room {
   pausedAt: number | null;
   /** Oyuncunun bağlantısı ne zamandır kopuk */
   offlineSince: Record<string, number>;
+  /** Satacak bir şeyi kalmayan borçlu için kısa bekleme sonrası iflas */
+  bankruptTimer: ReturnType<typeof setTimeout> | null;
   /** Son hareket zamanı (eski odaları silmek için). */
   lastActivity: number;
 }
@@ -125,6 +127,7 @@ export class RoomStore {
       turnDeadline: 0,
       pausedAt: null,
       offlineSince: {},
+      bankruptTimer: null,
       lastActivity: data.savedAt,
     };
     for (const gp of room.game?.players ?? []) gp.connected = false;
@@ -164,6 +167,7 @@ export class RoomStore {
       turnDeadline: 0,
       pausedAt: null,
       offlineSince: {},
+      bankruptTimer: null,
       lastActivity: Date.now(),
     };
     this.rooms.set(room.code, room);

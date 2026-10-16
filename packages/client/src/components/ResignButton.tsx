@@ -7,14 +7,13 @@ export function ResignButton({ game, me, act }: { game: GameState; me: string; a
   const [confirm, setConfirm] = useState(false);
   const player = game.players.find((p) => p.id === me);
   if (!player || player.bankrupt || game.phase === 'finished') return null;
-  if (game.debts.some((d) => d.debtorId === me)) return null; // borç kartında kendi iflas butonu var
   const action: ClientAction = { type: 'declare-bankruptcy' };
   const c = check(game, me, action);
 
   if (!confirm) {
     return (
       <button type="button" className="danger-outline" disabled={!c.ok} title={c.ok ? undefined : c.reason} onClick={() => setConfirm(true)}>
-        İflas et (oyundan çekil)
+        İflas et
       </button>
     );
   }
@@ -22,7 +21,9 @@ export function ResignButton({ game, me, act }: { game: GameState; me: string; a
     <section className="panel confirm">
       <h2>Emin misin?</h2>
       <p className="muted">
-        İflas edersen oyundan elenirsin. Tüm paran, arsaların, evlerin ve kartların bankaya gider, arsalar sahipsiz kalır. Bu geri alınamaz.
+        {game.debts.some((d) => d.debtorId === me)
+          ? 'Borçluyken iflas edersen her şey satılır: borç ödenebiliyorsa ödenir ve arsalar bankaya döner, ödenemiyorsa arsaların alacaklıya geçer. Bu geri alınamaz.'
+          : 'İflas edersen oyundan elenirsin. Tüm paran, arsaların, evlerin ve kartların bankaya gider, arsalar sahipsiz kalır. Bu geri alınamaz.'}
       </p>
       <div className="row">
         <button

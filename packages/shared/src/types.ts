@@ -92,9 +92,18 @@ export interface PlayerStats {
   trades: number;
 }
 
+export interface Move {
+  seq: number;
+  playerId: string;
+  from: number;
+  to: number;
+  /** walk: ileri adım adım, back: geri adım adım, jump: uçarak */
+  kind: 'walk' | 'back' | 'jump';
+}
+
 export interface TradeRecord extends Trade {
   id: number;
-  status: 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'void';
+  status: 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'void' | 'countered';
 }
 
 export interface Player {
@@ -173,7 +182,13 @@ export interface GameState {
   jailCardOut: { chance: boolean; chest: boolean };
   /** Son çekilen kart (arayüzde gösterilir). */
   lastCard: { deck: 'chance' | 'chest'; text: string; playerId: string } | null;
-  trade: Trade | null;
+  /** Eski tek takas alanı (geriye uyum, artık kullanılmaz). */
+  trade?: Trade | null;
+  /** Bekleyen takas teklifleri (aynı anda birden çok, turlar boyunca durur). */
+  trades?: Trade[];
+  /** Piyon hareketleri (arayüz animasyonu için). */
+  moves?: Move[];
+  moveSeq?: number;
   capitulations: Capitulation[];
   nextCapId: number;
   /** Teklif edilen takasların kaydı (günlükten tıklanınca gösterilir). */
@@ -231,10 +246,14 @@ export type Action =
       give: TradeBundle;
       take: TradeBundle;
       settlesDebt: boolean;
+      /** Revize: bu teklif, gelen şu teklifin yerine karşı teklif */
+      replaces?: number;
     }
-  | { type: 'trade-accept'; playerId: string }
-  | { type: 'trade-reject'; playerId: string }
-  | { type: 'trade-cancel'; playerId: string }
+  | { type: 'trade-accept'; playerId: string; tradeId?: number }
+  | { type: 'trade-reject'; playerId: string; tradeId?: number }
+  | { type: 'trade-cancel'; playerId: string; tradeId?: number }
+  /** Sadece sunucu: parası eksi ve satacak bir şeyi kalmayan oyuncuyu iflas ettirir. */
+  | { type: 'auto-bankrupt'; playerId: string }
   | { type: 'choose'; playerId: string; targetId?: string; squareId?: number };
 
 export type ApplyResult = { ok: true; state: GameState } | { ok: false; error: string };

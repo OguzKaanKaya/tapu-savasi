@@ -35,7 +35,7 @@ function pickOwned(state: GameState, playerId: string): number[] {
 export function checkInvariants(state: GameState) {
   const ids = new Set(state.players.map((p) => p.id));
   for (const p of state.players) {
-    if (!Number.isInteger(p.cash) || p.cash < 0) throw new Error(`${p.name} parası geçersiz: ${p.cash}`);
+    if (!Number.isInteger(p.cash) || (p.cash < 0 && !state.debts.some((d) => d.debtorId === p.id))) throw new Error(`${p.name} parası geçersiz: ${p.cash}`);
     if (p.position < 0 || p.position > 39) throw new Error('Pozisyon dışarıda');
     if (p.bankrupt && pickOwned(state, p.id).length > 0) throw new Error('İflas eden oyuncunun mülkü var');
   }
@@ -133,7 +133,6 @@ function botStep(state: GameState, rng: Rng): GameState {
       const debt = state.debts[0]!;
       const id = debt.debtorId;
       const p = state.players.find((x) => x.id === id)!;
-      if (p.cash >= debt.amount) return must({ type: 'pay-debt', playerId: id });
       // Önce ev sat, sonra ipotek et
       for (const sq of pickOwned(state, id)) {
         const s1 = tryApply(state, { type: 'sell-house', playerId: id, squareId: sq });

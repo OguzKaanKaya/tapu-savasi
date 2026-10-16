@@ -1,4 +1,4 @@
-import { BOARD, isOwnable, type GameState } from '@monopoly/shared';
+import { BOARD, isOwnable, nothingToSell, type GameState } from '@monopoly/shared';
 import { useEffect, useState } from 'react';
 import { check, type ClientAction } from '../legal';
 import { money } from '../theme';
@@ -222,38 +222,28 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
     case 'debt': {
       const debt = game.debts.find((d) => d.debtorId === me) ?? game.debts[0]!;
       const debtor = game.players.find((p) => p.id === debt.debtorId)!;
+      const to = debt.splitAmong?.length ? 'herkese' : debt.creditorId ? game.players.find((p) => p.id === debt.creditorId)?.name : 'bankaya';
       if (debt.debtorId !== me) {
-        return <div className="card"><p className="muted"><b>{debtor.name}</b> {money(debt.amount)} borcunu ({debt.reason}) ödüyor.</p></div>;
-      }
-      return (
-        <div className="card">
-          <h2>{money(debt.amount)} borcun var</h2>
-          <p className="muted">
-            {debt.reason}. Paran {money(player.cash)}.{' '}
-            {player.cash >= debt.amount
-              ? debt.creditorId
-                ? 'Öde ya da Takaslar bölümünden arsa sahibine kira yerine takas teklif et.'
-                : 'Öde.'
-              : 'Tahtadan arsa seçip ev/otel sat ya da ipotek et.'}
-          </p>
-          {(
-            <p className="muted small">
-              İflas et dersen her şey otomatik satılır/ipotek edilir: borç ödenebiliyorsa ödenir, artan para bankaya gider ve arsalar sahipsiz kalır;
-              ödenemiyorsa tüm paran ve arsalar alacaklıya geçer.
+        return (
+          <div className="card">
+            <p className="muted">
+              <b>{debtor.name}</b> parası eksiye düştü (<span className="neg">{money(debtor.cash)}</span>), ev satıp ipotek ederek kapatmaya çalışıyor.
             </p>
-          )}
-          <div className="row wrap">
-            {btn('Borcu öde', { type: 'pay-debt' })}
-            {confirmBankrupt ? (
-              <button type="button" className="danger" onClick={() => act({ type: 'declare-bankruptcy' })}>
-                Emin misin? İflas et
-              </button>
-            ) : (
-              <button type="button" className="secondary" onClick={() => setConfirmBankrupt(true)}>
-                İflas et
-              </button>
-            )}
           </div>
+        );
+      }
+      const noAssets = nothingToSell(game, me);
+      return (
+        <div className="card debt-card">
+          <h2>
+            Paran eksiye düştü: <span className="neg">{money(player.cash)}</span>
+          </h2>
+          <p className="muted">
+            {debt.reason}: {to} {money(debt.amount)} daha ödemen gerekiyor.{' '}
+            {noAssets
+              ? 'Satacak bir şeyin kalmadı, birazdan iflas edeceksin.'
+              : 'Tahtadan ya da Mülklerim listesinden arsana tıklayıp ev sat veya ipotek et, ya da takasla para bul. Paran 0’ın üstüne çıkınca borç kendiliğinden ödenir.'}
+          </p>
         </div>
       );
     }

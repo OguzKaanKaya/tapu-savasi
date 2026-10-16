@@ -7,7 +7,7 @@ import {
   type GameState,
   type TradeBundle,
 } from '@monopoly/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { check, type ClientAction } from '../legal';
 import { grantSentence, scopePlace, usesText } from '../capText';
 import { GROUP_COLORS, GROUP_NAMES, groupLabel, money, squareColor } from '../theme';
@@ -53,7 +53,14 @@ export function PropChip({ squareId, game }: { squareId: number; game?: GameStat
   );
 }
 
-const STATUS_TEXT = { pending: 'Bekliyor', accepted: 'Kabul edildi', rejected: 'Reddedildi', cancelled: 'Geri çekildi', void: 'İptal oldu' } as const;
+const STATUS_TEXT = {
+  pending: 'Bekliyor',
+  accepted: 'Kabul edildi',
+  rejected: 'Reddedildi',
+  cancelled: 'Geri çekildi',
+  void: 'İptal oldu',
+  countered: 'Karşı teklif yapıldı',
+} as const;
 
 /** Günlükten tıklanan takasın ayrıntısı. */
 export function TradeView({ game, id, onClose }: { game: GameState; id: number; onClose: () => void }) {
@@ -79,7 +86,6 @@ export function TradeView({ game, id, onClose }: { game: GameState; id: number; 
           <>
             <span className={`status status-${rec.status}`}>
               {STATUS_TEXT[rec.status]}
-              {rec.settlesDebt && ' · kira yerine'}
             </span>
             <div className="tv-sides">
               {[
@@ -104,71 +110,154 @@ export function TradeView({ game, id, onClose }: { game: GameState; id: number; 
   );
 }
 
+interface Draft {
+  toId?: string;
+  give?: TradeBundle;
+  take?: TradeBundle;
+  replaces?: number;
+}
+
+/** Kısa özet: "50 para, Konya ⇄ Kars" */
+function shortBundle(b: TradeBundle): string {
+  const parts: string[] = [];
+  if (b.cash) parts.push(`${money(b.cash)} para`);
+  for (const id of b.squares) parts.push(BOARD[id]!.name);
+  if (b.jailCards) parts.push(`${b.jailCards} kart`);
+  if (b.grants.length) parts.push(`${b.grants.length} kapitülasyon`);
+  return parts.join(', ') || 'hiçbir şey';
+}
+
 export function TradePanel({ game, me, act }: Props) {
-  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const seen = useRef<Set<number> | null>(null);
   const player = game.players.find((p) => p.id === me);
   const name = (id: string) => game.players.find((p) => p.id === id)?.name ?? '?';
-  const t = game.trade;
+  const trades = game.trades ?? [];
+  const incoming = trades.filter((t) => t.toId === me);
+  const outgoing = trades.filter((t) => t.fromId === me);
+  const others = trades.filter((t) => t.toId !== me && t.fromId !== me);
   const mine = game.capitulations.filter((c) => c.holderId === me || c.grantorId === me);
-  const canTrade = !!player && !player.bankrupt && ['roll', 'decision', 'jail', 'end-turn', 'debt'].includes(game.phase);
+  const canTrade = !!player && !player.bankrupt && !['lobby', 'start-roll', 'finished'].includes(game.phase);
+
+  // Yeni gelen teklif kendiliğinden açılır (ilk yüklemede açık olanlar değil)
+  useEffect(() => {
+    if (seen.current === null) {
+      seen.current = new Set(incoming.map((t) => t.id!));
+      return;
+    }
+    const fresh = incoming.find((t) => !seen.current!.has(t.id!));
+    for (const t of incoming) seen.current.add(t.id!);
+    if (fresh && openId === null && !draft) setOpenId(fresh.id!);
+  }, [incoming.map((t) => t.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const open = trades.find((t) => t.id === openId) ?? null;
 
   return (
     <section className="panel">
       <div className="panel-head">
         <h2 className="panel-title left">Takaslar</h2>
-        {canTrade && !t && (
-          <button type="button" className="small-btn" onClick={() => setOpen(true)}>
+        {canTrade && (
+          <button type="button" className="small-btn" onClick={() => setDraft({})}>
             + Teklif oluştur
           </button>
         )}
       </div>
 
-      {!t && <p className="empty">{canTrade ? 'Bekleyen takas yok' : 'Şu an takas yapılamaz'}</p>}
-      {t && (
-        <div className="trade-offer">
-          <h3>
-            {name(t.fromId)} → {name(t.toId)}
-            {t.settlesDebt && ' (kira yerine)'}
-          </h3>
-          <p>
-            <b>{name(t.fromId)}</b> verir: <BundleView b={t.give} giver={name(t.fromId)} receiver={name(t.toId)} />
-          </p>
-          <p>
-            <b>{name(t.toId)}</b> verir: <BundleView b={t.take} giver={name(t.toId)} receiver={name(t.fromId)} />
-          </p>
-          {t.toId === me && (
-            <div className="row">
-              {(['trade-accept', 'trade-reject'] as const).map((type) => {
-                const c = check(game, me, { type });
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    className={type === 'trade-reject' ? 'secondary' : 'success'}
-                    disabled={!c.ok}
-                    title={c.ok ? undefined : c.reason}
-                    onClick={() => act({ type })}
-                  >
-                    {type === 'trade-accept' ? 'Kabul et' : 'Reddet'}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          {t.fromId === me && (
-            <div className="row">
-              <span className="muted small">Cevap bekleniyor.</span>
-              <button type="button" className="secondary tiny" onClick={() => act({ type: 'trade-cancel' })}>
-                Geri çek
+      {trades.length === 0 && <p className="empty">{canTrade ? 'Bekleyen takas yok' : 'Şu an takas yapılamaz'}</p>}
+
+      {incoming.length > 0 && <h3 className="sub-title">Sana gelen ({incoming.length})</h3>}
+      {incoming.map((t) => (
+        <button key={t.id} type="button" className="trade-row incoming" onClick={() => setOpenId(t.id!)}>
+          <b>{name(t.fromId)}</b>
+          <span className="tr-sum">
+            verir: {shortBundle(t.give)} · ister: {shortBundle(t.take)}
+          </span>
+          <span className="tr-open">Aç</span>
+        </button>
+      ))}
+      {outgoing.length > 0 && <h3 className="sub-title">Gönderdiğin ({outgoing.length})</h3>}
+      {outgoing.map((t) => (
+        <div key={t.id} className="trade-row outgoing">
+          <b>→ {name(t.toId)}</b>
+          <span className="tr-sum">
+            verirsin: {shortBundle(t.give)} · istersin: {shortBundle(t.take)}
+          </span>
+          <button type="button" className="secondary tiny" onClick={() => act({ type: 'trade-cancel', tradeId: t.id! })}>
+            Geri çek
+          </button>
+        </div>
+      ))}
+      {others.length > 0 && <p className="muted small">Diğer oyuncular arasında {others.length} teklif bekliyor.</p>}
+
+      {open && open.toId === me && (
+        <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && setOpenId(null)}>
+          <section className="panel offer-modal" role="dialog" aria-label="Gelen takas teklifi">
+            <div className="panel-head">
+              <h2 className="panel-title left">{name(open.fromId)} sana takas teklif ediyor</h2>
+              <button type="button" className="icon-btn" aria-label="Kapat (teklif durur)" title="Kapat, teklif durur" onClick={() => setOpenId(null)}>
+                ×
               </button>
             </div>
-          )}
+            <div className="tv-sides">
+              <div className="tv-side">
+                <div className="tv-head">
+                  <b>{name(open.fromId)}</b> sana verir
+                </div>
+                <BundleView b={open.give} giver={name(open.fromId)} receiver={name(me)} />
+              </div>
+              <div className="tv-side">
+                <div className="tv-head">
+                  <b>Sen</b> verirsin
+                </div>
+                <BundleView b={open.take} giver={name(me)} receiver={name(open.fromId)} />
+              </div>
+            </div>
+            {(() => {
+              const c = check(game, me, { type: 'trade-accept', tradeId: open.id! });
+              return !c.ok ? <p className="muted small center-text">{c.reason}</p> : null;
+            })()}
+            <div className="row offer-actions">
+              <button
+                type="button"
+                className="success"
+                disabled={!check(game, me, { type: 'trade-accept', tradeId: open.id! }).ok}
+                onClick={() => {
+                  act({ type: 'trade-accept', tradeId: open.id! });
+                  setOpenId(null);
+                }}
+              >
+                Kabul et
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setDraft({ toId: open.fromId, give: structuredClone(open.take), take: structuredClone(open.give), replaces: open.id });
+                  setOpenId(null);
+                }}
+              >
+                Revize et
+              </button>
+              <button
+                type="button"
+                className="danger"
+                onClick={() => {
+                  act({ type: 'trade-reject', tradeId: open.id! });
+                  setOpenId(null);
+                }}
+              >
+                Reddet
+              </button>
+            </div>
+            <p className="muted small center-text">Kapatırsan teklif durur, sonra Takaslar bölümünden açabilirsin.</p>
+          </section>
         </div>
       )}
 
-      {canTrade && !t && open && (
-        <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
-          <Composer game={game} me={me} act={act} onClose={() => setOpen(false)} />
+      {canTrade && draft && (
+        <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && setDraft(null)}>
+          <Composer game={game} me={me} act={act} draft={draft} onClose={() => setDraft(null)} />
         </div>
       )}
 
@@ -209,28 +298,27 @@ export function TradePanel({ game, me, act }: Props) {
   );
 }
 
-function Composer({ game, me, act, onClose }: Props & { onClose: () => void }) {
+function Composer({ game, me, act, onClose, draft }: Props & { onClose: () => void; draft: Draft }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   const others = game.players.filter((p) => p.id !== me && !p.bankrupt);
-  const debt = game.phase === 'debt' ? game.debts.find((d) => d.debtorId === me) ?? null : null;
-  const [toId, setToId] = useState(debt?.creditorId ?? others[0]?.id ?? '');
-  const [give, setGive] = useState<TradeBundle>(emptyBundle());
-  const [take, setTake] = useState<TradeBundle>(emptyBundle());
-  const [settles, setSettles] = useState(!!debt?.creditorId);
+  const [toId, setToId] = useState(draft.toId ?? others[0]?.id ?? '');
+  const [give, setGive] = useState<TradeBundle>(draft.give ?? emptyBundle());
+  const [take, setTake] = useState<TradeBundle>(draft.take ?? emptyBundle());
+  const revising = draft.replaces !== undefined && toId === draft.toId;
   const meP = game.players.find((p) => p.id === me)!;
   const them = game.players.find((p) => p.id === toId);
 
-  const action: ClientAction = { type: 'trade-propose', toId, give, take, settlesDebt: settles && toId === debt?.creditorId };
+  const action: ClientAction = { type: 'trade-propose', toId, give, take, ...(revising ? { replaces: draft.replaces } : {}) };
   const c = check(game, me, action);
 
   return (
     <section className="panel composer" role="dialog" aria-label="Takas teklifi">
       <div className="panel-head">
-        <h2 className="panel-title left">Takas teklifi</h2>
+        <h2 className="panel-title left">{revising ? 'Karşı teklif (revize)' : 'Takas teklifi'}</h2>
         <button type="button" className="icon-btn" aria-label="Kapat" onClick={onClose}>
           ×
         </button>
@@ -259,12 +347,6 @@ function Composer({ game, me, act, onClose }: Props & { onClose: () => void }) {
         </div>
       </div>
 
-      {debt?.creditorId === toId && (
-        <label className="check settle">
-          <input type="checkbox" checked={settles} onChange={(e) => setSettles(e.target.checked)} />
-          <span>Bu takas {money(debt.amount)} kirayı karşılasın (kabul edilirse borç kapanır)</span>
-        </label>
-      )}
 
       <div className="sides">
         <Side title="Sen verirsin" game={game} giverId={me} receiverId={toId} bundle={give} onChange={setGive} />
@@ -292,7 +374,7 @@ function Composer({ game, me, act, onClose }: Props & { onClose: () => void }) {
           onClose();
         }}
       >
-        Teklifi gönder
+        {revising ? 'Karşı teklifi gönder' : 'Teklifi gönder'}
       </button>
       {!c.ok && <p className="muted small center-text">{c.reason}</p>}
     </section>

@@ -40,9 +40,6 @@ export const clientActionSchema = z.union([
       'pay-debt',
       'declare-bankruptcy',
       'end-turn',
-      'trade-accept',
-      'trade-reject',
-      'trade-cancel',
     ]),
   }),
   z.object({
@@ -50,7 +47,12 @@ export const clientActionSchema = z.union([
     toId: z.string().min(1).max(64),
     give: bundleSchema,
     take: bundleSchema,
-    settlesDebt: z.boolean(),
+    settlesDebt: z.boolean().optional(),
+    replaces: z.number().int().min(1).optional(),
+  }),
+  z.object({
+    type: z.enum(['trade-accept', 'trade-reject', 'trade-cancel']),
+    tradeId: z.number().int().min(1).optional(),
   }),
   z.object({
     type: z.literal('choose'),
@@ -113,7 +115,11 @@ export function toEngineAction(a: ClientAction, playerId: string, ctx: { doubles
     case 'choose':
       return { type: 'choose', playerId, targetId: a.targetId, squareId: a.squareId };
     case 'trade-propose':
-      return { type: 'trade-propose', playerId, toId: a.toId, give: a.give, take: a.take, settlesDebt: a.settlesDebt };
+      return { type: 'trade-propose', playerId, toId: a.toId, give: a.give, take: a.take, settlesDebt: false, replaces: a.replaces };
+    case 'trade-accept':
+    case 'trade-reject':
+    case 'trade-cancel':
+      return { type: a.type, playerId, tradeId: a.tradeId };
     default:
       return { type: a.type, playerId };
   }

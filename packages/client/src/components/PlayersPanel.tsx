@@ -1,7 +1,7 @@
 import type { GameState } from '@monopoly/shared';
 import { useEffect, useState } from 'react';
-import { money } from '../theme';
 import { KickButton } from './KickButton';
+import { AnimatedCash } from './AnimatedCash';
 import { Pawn } from './Pawn';
 
 interface Props {
@@ -53,7 +53,7 @@ export function PlayersPanel({ game, me, hostId, turnSkipEndsAt, onKick }: Props
                 {p.inJail && !p.bankrupt && <em>hapiste</em>}
                 {!p.connected && !p.bankrupt && <em>çevrimdışı</em>}
               </span>
-              <span className="cash">{p.bankrupt ? '' : money(p.cash)}</span>
+              <span className="cash-cell">{p.bankrupt ? '' : <AnimatedCash value={p.cash} />}</span>
               <span className="muted small">{props > 0 ? `${props} arsa` : ''}</span>
               {isHost && p.id !== me && !p.bankrupt && game.phase !== 'finished' && (
                 <KickButton name={p.name} inGame onKick={() => onKick(p.id)} />

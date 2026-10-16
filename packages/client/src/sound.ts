@@ -70,6 +70,9 @@ export const sfx = {
   card() {
     tone(400, 0.12, { type: 'sawtooth', gain: 0.03, to: 900 });
   },
+  bankrupt() {
+    [440, 370, 311, 220].forEach((f, i) => tone(f, 0.3, { type: 'sawtooth', gain: 0.05, at: i * 0.18 }));
+  },
   win() {
     [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, { type: 'triangle', gain: 0.08, at: i * 0.13 }));
   },

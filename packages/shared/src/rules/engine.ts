@@ -14,6 +14,8 @@ import {
   type GameState,
   type Player,
   type PlayerStats,
+  type Trade,
+  type TradeRecord,
   type Settings,
 } from '../types';
 import { CARDS, shuffledDeck, type DeckName } from '../cards';
@@ -78,7 +80,9 @@ export function createGame(
     decks: { chance: shuffledDeck('chance', rng, s.groupCards), chest: shuffledDeck('chest', rng, s.groupCards) },
     jailCardOut: { chance: false, chest: false },
     lastCard: null,
-    trade: null,
+    trades: [],
+    moves: [],
+    moveSeq: 0,
     capitulations: [],
     nextCapId: 1,
     rollSeq: 0,
@@ -95,6 +99,8 @@ export function applyAction(prev: GameState, action: Action): ApplyResult {
   let error: string | null;
   try {
     error = handle(state, action);
+    // Borçluların parası 0'ın üstüne çıktıysa borç kendiliğinden kapanır
+    if (!error) settleDebts(state);
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
   }
@@ -166,33 +172,51 @@ function afterResolve(state: GameState) {
   state.phase = state.extraRoll ? 'roll' : 'end-turn';
 }
 
-/** Parayı öder. Yetmezse borç fazına geçer ve false döner. */
+/**
+ * Parayı öder. Parası yetmezse para eksiye düşer: elindeki kadarı hemen alacaklıya gider,
+ * kalanı borç olarak durur ve oyuncu satıp ipotek ederek parasını 0'ın üstüne çıkarmalıdır.
+ * Borç açıldıysa false döner.
+ */
 function charge(
   state: GameState,
   debtorId: string,
   creditorId: string | null,
   amount: number,
   reason: string,
+  splitAmong?: string[],
 ): boolean {
   const debtor = player(state, debtorId);
-  if (debtor.cash >= amount) {
-    debtor.cash -= amount;
-    if (creditorId) player(state, creditorId).cash += amount;
-    const to = creditorId ? player(state, creditorId).name : 'bankaya';
+  const toName = splitAmong?.length ? 'herkese' : creditorId ? player(state, creditorId).name : 'bankaya';
+  const paidNow = Math.max(0, Math.min(debtor.cash, amount));
+  const debt = { debtorId, creditorId, amount, reason, ...(splitAmong?.length ? { splitAmong } : {}) };
+  debtor.cash -= amount;
+  payCreditors(state, debt, paidNow);
+  if (debtor.cash >= 0) {
     const prev = lastLog(state);
     const sameEvent =
       prev.startsWith(debtor.name) &&
       (prev.endsWith(`→ ${reason}`) || (reason.endsWith(' kartı') && prev.includes(`→ ${reason.replace(' kartı', '')}`)));
-    if (sameEvent) appendLog(state, ` (${to} ${amount} ödedi)`);
-    else log(state, `${debtor.name} → ${creditorId ? to : 'banka'}: ${amount} ödedi (${reason}).`);
+    if (sameEvent) appendLog(state, ` (${toName} ${amount} ödedi)`);
+    else log(state, `${debtor.name} → ${splitAmong?.length ? 'herkes' : creditorId ? toName : 'banka'}: ${amount} ödedi (${reason}).`);
     return true;
   }
-  openDebt(state, { debtorId, creditorId, amount, reason });
+  openDebt(state, { ...debt, amount: amount - paidNow });
   return false;
+}
+
+/** Piyon hareketini kaydeder (arayüz animasyonu). */
+function recordMove(state: GameState, p: Player, from: number, to: number, kind: 'walk' | 'back' | 'jump') {
+  if (from === to) return;
+  const seq = (state.moveSeq ?? 0) + 1;
+  state.moveSeq = seq;
+  const moves = (state.moves ??= []);
+  moves.push({ seq, playerId: p.id, from, to, kind });
+  if (moves.length > 30) moves.splice(0, moves.length - 30);
 }
 
 function sendToJail(state: GameState, p: Player, reason?: string) {
   st(state, p.id).jailed += 1;
+  recordMove(state, p, p.position, JAIL_POSITION, 'jump');
   p.position = JAIL_POSITION;
   p.inJail = true;
   p.jailTurns = 0;
@@ -272,7 +296,8 @@ function checkWinner(state: GameState): boolean {
     snapshot(state);
     state.debts = [];
     state.pendingChoice = null;
-    voidTrade(state);
+    for (const t of state.trades ?? []) setTradeStatus(state, t.id, 'void');
+    state.trades = [];
     state.auction = null;
     state.winnerId = alive[0]!.id;
     log(state, `${alive[0]!.name} oyunu kazandı!`);
@@ -286,6 +311,7 @@ function moveBy(state: GameState, p: Player, steps: number) {
   const target = p.position + steps;
   const passedGo = target >= BOARD_SIZE;
   if (passedGo) p.cash += state.settings.passGoBonus;
+  recordMove(state, p, p.position, target % BOARD_SIZE, 'walk');
   p.position = target % BOARD_SIZE;
   resolveSquare(state, p, { passedGo });
 }
@@ -339,8 +365,7 @@ function resolveSquare(state: GameState, p: Player, opts: LandOpts = {}) {
         rent = applyCapitulation(state, p, owner, sq.id, rent);
         if (rent > 0) {
           // Kira her zaman borç olarak açılır: kiracı öder ya da kira yerine takas teklif eder.
-          openDebt(state, { debtorId: p.id, creditorId: owner.id, amount: rent, reason: `${sq.name} kirası` });
-          return;
+          if (!charge(state, p.id, owner.id, rent, `${sq.name} kirası`)) return;
         }
       }
     }
@@ -382,11 +407,13 @@ function drawCard(state: GameState, p: Player, deck: DeckName): boolean {
     case 'advance': {
       const passedGo = e.to < p.position;
       if (passedGo) p.cash += state.settings.passGoBonus;
+      recordMove(state, p, p.position, e.to, 'walk');
       p.position = e.to;
       resolveSquare(state, p, { passedGo });
       return false; // resolveSquare faz/ek işlemleri kendisi ayarlar
     }
     case 'back':
+      recordMove(state, p, p.position, (p.position - e.steps + BOARD_SIZE) % BOARD_SIZE, 'back');
       p.position = (p.position - e.steps + BOARD_SIZE) % BOARD_SIZE;
       resolveSquare(state, p);
       return false;
@@ -398,6 +425,7 @@ function drawCard(state: GameState, p: Player, deck: DeckName): boolean {
       }
       const passedGo = pos < p.position;
       if (passedGo) p.cash += state.settings.passGoBonus;
+      recordMove(state, p, p.position, pos, 'walk');
       p.position = pos;
       resolveSquare(state, p, e.what === 'station' ? { stationX2: true, passedGo } : { utilityTen: true, passedGo });
       return false;
@@ -415,19 +443,7 @@ function drawCard(state: GameState, p: Player, deck: DeckName): boolean {
       const others = activePlayers(state).filter((o) => o.id !== p.id);
       const total = e.amount * others.length;
       if (total === 0) return true;
-      if (p.cash >= total) {
-        p.cash -= total;
-        for (const o of others) o.cash += e.amount;
-        return true;
-      }
-      openDebt(state, {
-        debtorId: p.id,
-        creditorId: null,
-        splitAmong: others.map((o) => o.id),
-        amount: total,
-        reason: 'Başkanlık ödemesi',
-      });
-      return false;
+      return charge(state, p.id, null, total, 'Başkanlık ödemesi', others.map((o) => o.id));
     }
     case 'payPct': {
       const amount = Math.floor((p.cash * e.pct) / 100);
@@ -440,6 +456,7 @@ function drawCard(state: GameState, p: Player, deck: DeckName): boolean {
       const target = p.position + e.steps;
       const passedGo = target >= BOARD_SIZE;
       if (passedGo) p.cash += state.settings.passGoBonus;
+      recordMove(state, p, p.position, target % BOARD_SIZE, 'walk');
       p.position = target % BOARD_SIZE;
       resolveSquare(state, p, { passedGo });
       return false;
@@ -450,6 +467,7 @@ function drawCard(state: GameState, p: Player, deck: DeckName): boolean {
       const passedGo = rich.position < p.position;
       if (passedGo) p.cash += state.settings.passGoBonus;
       log(state, `${p.name}, ${rich.name} oyuncusunun yanına gidiyor.`);
+      recordMove(state, p, p.position, rich.position, 'walk');
       p.position = rich.position;
       resolveSquare(state, p, { passedGo });
       return false;
@@ -473,14 +491,7 @@ function drawCard(state: GameState, p: Player, deck: DeckName): boolean {
     case 'takeFromRichest': {
       const rich = richestOther(state, p);
       if (!rich) return true;
-      if (rich.cash >= e.amount) {
-        rich.cash -= e.amount;
-        p.cash += e.amount;
-        appendLog(state, ` (${rich.name} → ${p.name}: ${e.amount})`);
-        return true;
-      }
-      openDebt(state, { debtorId: rich.id, creditorId: p.id, amount: e.amount, reason: `${title} kartı` });
-      return false;
+      return charge(state, rich.id, p.id, e.amount, `${title} kartı`);
     }
     case 'payPoorest': {
       const poor = poorestOther(state, p);
@@ -508,13 +519,7 @@ function drawCard(state: GameState, p: Player, deck: DeckName): boolean {
       let owing = false;
       for (const o of activePlayers(state)) {
         if (o.id === p.id) continue;
-        if (o.cash >= e.amount) {
-          o.cash -= e.amount;
-          p.cash += e.amount;
-        } else {
-          owing = true;
-          openDebt(state, { debtorId: o.id, creditorId: p.id, amount: e.amount, reason: `${title} kartı` });
-        }
+        if (!charge(state, o.id, p.id, e.amount, `${title} kartı`)) owing = true;
       }
       return !owing;
     }
@@ -557,6 +562,8 @@ function choose(state: GameState, playerId: string, targetId?: string, squareId?
   if (c.kind === 'swap') {
     if (!targetId || !c.options.includes(targetId)) return 'Bu oyuncu seçilemez';
     const o = player(state, targetId);
+    recordMove(state, p, p.position, o.position, 'jump');
+    recordMove(state, o, o.position, p.position, 'jump');
     [p.position, o.position] = [o.position, p.position];
     log(state, `${p.name} ile ${o.name} yer değiştirdi.`);
   } else {
@@ -632,11 +639,13 @@ function handle(state: GameState, a: Action): string | null {
     case 'trade-propose':
       return tradePropose(state, a);
     case 'trade-accept':
-      return tradeAccept(state, a.playerId);
+      return tradeAccept(state, a.playerId, a.tradeId);
     case 'trade-reject':
-      return tradeReject(state, a.playerId, 'reject');
+      return tradeReject(state, a.playerId, 'reject', a.tradeId);
     case 'trade-cancel':
-      return tradeReject(state, a.playerId, 'cancel');
+      return tradeReject(state, a.playerId, 'cancel', a.tradeId);
+    case 'auto-bankrupt':
+      return autoBankrupt(state, a.playerId);
     default:
       return 'Bilinmeyen komut';
   }
@@ -813,18 +822,9 @@ function skipTurn(state: GameState, reason: 'offline' | 'timeout'): string | nul
       const ph2 = state.phase as GameState['phase'];
       if (reason === 'timeout' && (ph2 === 'end-turn' || ph2 === 'roll')) nextTurn(state);
       return null;
-    case 'debt': {
-      // Parası yeten borçlular otomatik öder; yetmeyenler için bir şey yapılmaz
-      let paid = false;
-      for (const d of [...state.debts]) {
-        const dp = player(state, d.debtorId);
-        if (dp.cash >= d.amount) {
-          payDebt(state, d.debtorId);
-          paid = true;
-        }
-      }
-      return paid ? null : 'Borç ödenemiyor';
-    }
+    case 'debt':
+      // Borçlar para 0'ın üstüne çıkınca kendiliğinden kapanır; süre dolsa da beklenir
+      return 'Borç ödenemiyor';
     default:
       return 'Bu fazda sıra geçirilemez';
   }
@@ -1012,17 +1012,40 @@ function setMortgage(
   return null;
 }
 
+/** Eski "borcu öde" komutu: artık borç para 0'ın üstüne çıkınca kendiliğinden kapanır. */
 function payDebt(state: GameState, playerId: string): string | null {
   const debt = debtOf(state, playerId);
   if (state.phase !== 'debt' || !debt) return 'Borcun yok';
-  const p = player(state, playerId);
-  if (p.cash < debt.amount) return 'Paran hâlâ yetmiyor';
-  p.cash -= debt.amount;
-  payCreditors(state, debt, debt.amount);
-  state.debts = state.debts.filter((d) => d !== debt);
-  log(state, `${p.name} → ${creditorLabel(state, debt)}: ${debt.amount} ödedi (${debt.reason}).`);
-  debtCleared(state, p);
+  if (player(state, playerId).cash < 0) return 'Paran hâlâ eksi: ev sat, ipotek et ya da takas yap';
+  settleDebts(state);
   return null;
+}
+
+/** Parası tekrar 0 veya üstüne çıkan borçluların kalan borcunu alacaklıya öder. */
+function settleDebts(state: GameState) {
+  if (state.phase !== 'debt') return;
+  for (const d of [...state.debts]) {
+    const p = player(state, d.debtorId);
+    if (p.bankrupt || p.cash < 0) continue;
+    payCreditors(state, d, d.amount);
+    state.debts = state.debts.filter((x) => x !== d);
+    log(state, `${p.name} borcunu kapattı (${creditorLabel(state, d)}: ${d.amount}, ${d.reason}).`);
+    if (state.debts.length === 0) debtCleared(state, p);
+  }
+}
+
+/** Satacak bir şeyi kalmadı mı? (ev yok, ipoteksiz arsa yok) */
+export function nothingToSell(state: GameState, playerId: string): boolean {
+  return !Object.values(state.properties).some((x) => x.ownerId === playerId && (x.houses > 0 || !x.mortgaged));
+}
+
+/** Sunucu çağırır: parası eksi ve satacak bir şeyi kalmayan borçlu iflas eder. */
+function autoBankrupt(state: GameState, playerId: string): string | null {
+  const p = player(state, playerId);
+  if (state.phase !== 'debt' || !debtOf(state, playerId)) return 'Borç yok';
+  if (p.cash >= 0 || !nothingToSell(state, playerId)) return 'Hâlâ satacak bir şeyi var';
+  log(state, `${p.name} satacak bir şeyi kalmadı, para hâlâ eksi.`);
+  return declareBankruptcy(state, playerId);
 }
 
 /** Borç kime: oyuncu adı, "banka" ya da "herkes". */
@@ -1047,7 +1070,6 @@ function payCreditors(state: GameState, debt: GameState['debts'][number], amount
 
 /** Bir borç kapandıktan sonra: hâlâ borç varsa bekle, yoksa oyunu sürdür. */
 function debtCleared(state: GameState, p: Player) {
-  if (state.trade?.settlesDebt && !debtOf(state, state.trade.fromId)) voidTrade(state);
   if (state.debts.length > 0) return;
   if (state.pendingMove !== null) {
     const cur = current(state);
@@ -1110,7 +1132,7 @@ function resign(state: GameState, playerId: string, kicked = false): string | nu
   (state.eliminated ??= []).push(p.id);
   p.inJail = false;
   state.capitulations = state.capitulations.filter((c) => c.holderId !== p.id && c.grantorId !== p.id);
-  if (state.trade && (state.trade.fromId === p.id || state.trade.toId === p.id)) voidTrade(state);
+  voidTradesOf(state, p.id);
   state.debts = state.debts.filter((d) => d.creditorId !== p.id);
   log(state, kicked ? `${p.name} odadan atıldı, her şeyi bankaya gitti.` : `${p.name} iflas etmeyi seçti, her şeyi bankaya gitti.`);
   if (checkWinner(state)) return null;
@@ -1136,11 +1158,11 @@ function declareBankruptcy(state: GameState, playerId: string, kicked = false): 
   if (state.phase !== 'debt') return 'İflas edecek bir borç yok';
   const p = player(state, playerId);
   const creditor = debt.creditorId && !debt.splitAmong?.length ? player(state, debt.creditorId) : null;
-  const canPay = liquidationValue(state, p) >= debt.amount;
+  // Para zaten borç kadar eksiye düşmüş durumda: her şey satılınca 0'a çıkıyorsa borç ödenebilir
+  const canPay = liquidationValue(state, p) >= 0;
 
   liquidate(state, p);
   if (canPay) {
-    p.cash -= debt.amount;
     payCreditors(state, debt, debt.amount);
     log(state, `${p.name} varlıklarını satıp borcunu ödedi, ${p.cash} artan para bankaya gitti.`);
     p.cash = 0;
@@ -1159,11 +1181,13 @@ function declareBankruptcy(state: GameState, playerId: string, kicked = false): 
         prop.mortgaged = false;
       }
     }
+    // Eksi bakiyedeki kısım kimseye gitmez; elde kalan pozitif para varsa alacaklıya
+    const left = Math.max(0, p.cash);
     if (debt.splitAmong?.length) {
-      payCreditors(state, debt, p.cash);
+      payCreditors(state, debt, left);
       for (let i = 0; i < p.jailCards; i++) returnJailCard(state);
     } else if (creditor) {
-      creditor.cash += p.cash;
+      creditor.cash += left;
       creditor.jailCards += p.jailCards;
     } else {
       for (let i = 0; i < p.jailCards; i++) returnJailCard(state);
@@ -1175,7 +1199,7 @@ function declareBankruptcy(state: GameState, playerId: string, kicked = false): 
   (state.eliminated ??= []).push(p.id);
   p.inJail = false;
   state.capitulations = state.capitulations.filter((c) => c.holderId !== p.id && c.grantorId !== p.id);
-  if (state.trade && (state.trade.fromId === p.id || state.trade.toId === p.id)) voidTrade(state);
+  voidTradesOf(state, p.id);
   // Alacaklısı iflas eden oyuncunun diğer borçları da düşer
   state.debts = state.debts.filter((d) => d !== debt && d.creditorId !== p.id);
   log(state, kicked ? `${p.name} odadan atıldı ve iflas etti.` : `${p.name} iflas etti.`);
@@ -1239,17 +1263,9 @@ const debtOf = (state: GameState, playerId: string) => state.debts.find((d) => d
 function openDebt(state: GameState, debt: GameState['debts'][number]) {
   state.debts.push(debt);
   state.phase = 'debt';
-  const t = state.trade;
-  if (t && !debtOf(state, t.fromId)) {
-    setTradeStatus(state, t.id, 'void');
-    state.trade = null;
-    log(state, 'Borç başladığı için bekleyen takas iptal edildi.');
-  }
   const p = player(state, debt.debtorId);
   // Parası yetiyorsa ayrı satır yok: ödeyince "ödedi" satırı yazılır
-  if (p.cash < debt.amount) {
-    log(state, `${p.name} → ${creditorLabel(state, debt)}: ${debt.amount} ödemesi gerekiyor (${debt.reason}), parası yetmiyor.`);
-  }
+  log(state, `${p.name} → ${creditorLabel(state, debt)}: parası yetmedi, ${debt.amount} eksiye düştü (${debt.reason}).`);
 }
 
 const emptyBundle = (b: TradeBundle) =>
@@ -1260,7 +1276,7 @@ const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isInt
 /** Bir tarafın verdikleri geçerli mi? Hata mesajı ya da null. */
 function checkBundle(state: GameState, giver: Player, b: TradeBundle): string | null {
   if (!isInt(b.cash) || b.cash < 0) return 'Geçersiz para miktarı';
-  if (b.cash > giver.cash) return `${giver.name} bu kadar paraya sahip değil`;
+  if (b.cash > 0 && b.cash > giver.cash) return `${giver.name} bu kadar paraya sahip değil`;
   if (!isInt(b.jailCards) || b.jailCards < 0 || b.jailCards > giver.jailCards) {
     return `${giver.name} bu kadar Hapisten Çık kartına sahip değil`;
   }
@@ -1295,41 +1311,48 @@ function checkBundle(state: GameState, giver: Player, b: TradeBundle): string | 
   return null;
 }
 
-function checkTrade(state: GameState, t: NonNullable<GameState['trade']>): string | null {
+function checkTrade(state: GameState, t: Trade): string | null {
   const from = player(state, t.fromId);
   const to = player(state, t.toId);
   if (from.bankrupt || to.bankrupt) return 'Oyuncu iflas etmiş';
   return checkBundle(state, from, t.give) ?? checkBundle(state, to, t.take);
 }
 
-const TRADE_PHASES: GameState['phase'][] = ['roll', 'decision', 'jail', 'end-turn', 'debt'];
+/** Teklif her an gönderilebilir; kabul açık artırma dışında her fazda. */
+const NO_TRADE_PHASES: GameState['phase'][] = ['lobby', 'start-roll', 'finished'];
+const MAX_OPEN_PER_PLAYER = 6;
+
+const tradesOf = (state: GameState) => (state.trades ??= []);
 
 function tradePropose(state: GameState, a: Extract<Action, { type: 'trade-propose' }>): string | null {
-  if (!TRADE_PHASES.includes(state.phase)) return 'Şu an takas yapılamaz';
-  if (state.trade) return 'Bekleyen bir takas var';
+  if (NO_TRADE_PHASES.includes(state.phase)) return 'Şu an takas yapılamaz';
   if (a.playerId === a.toId) return 'Kendinle takas yapamazsın';
   const from = player(state, a.playerId);
   const to = player(state, a.toId);
   if (from.bankrupt || to.bankrupt) return 'İflas etmiş oyuncuyla takas yapılamaz';
-  if (state.phase === 'debt' && !debtOf(state, a.playerId)) {
-    return 'Borç varken sadece borçlu takas teklif edebilir';
-  }
-  if (a.settlesDebt) {
-    const d = debtOf(state, a.playerId);
-    if (state.phase !== 'debt' || !d || d.creditorId !== a.toId) {
-      return 'Bu takas bir kirayı karşılayamaz';
-    }
+  if (tradesOf(state).filter((t) => t.fromId === a.playerId).length >= MAX_OPEN_PER_PLAYER) {
+    return `En fazla ${MAX_OPEN_PER_PLAYER} açık teklifin olabilir`;
   }
   if (emptyBundle(a.give) && emptyBundle(a.take)) return 'Boş takas';
-  const t = { fromId: a.playerId, toId: a.toId, give: a.give, take: a.take, settlesDebt: a.settlesDebt };
+  // Revize: gelen teklifin yerine karşı teklif
+  let replaced: Trade | undefined;
+  if (a.replaces !== undefined) {
+    replaced = tradesOf(state).find((t) => t.id === a.replaces);
+    if (!replaced || replaced.toId !== a.playerId || replaced.fromId !== a.toId) return 'Revize edilecek teklif bulunamadı';
+  }
+  const t: Trade = { fromId: a.playerId, toId: a.toId, give: a.give, take: a.take, settlesDebt: false };
   const err = checkTrade(state, t);
   if (err) return err;
-  const id = (state.nextTradeId ?? 1);
+  const id = state.nextTradeId ?? 1;
   state.nextTradeId = id + 1;
-  state.trade = { ...t, id };
+  if (replaced) {
+    state.trades = tradesOf(state).filter((x) => x !== replaced);
+    setTradeStatus(state, replaced.id, 'countered');
+  }
+  tradesOf(state).push({ ...t, id });
   (state.tradeHistory ??= []).push({ ...structuredClone(t), id, status: 'pending' });
   if (state.tradeHistory.length > 40) state.tradeHistory.shift();
-  log(state, `${from.name}, ${to.name} oyuncusuna takas teklif etti${a.settlesDebt ? ' (kira yerine)' : ''}. #takas${id}`);
+  log(state, `${from.name}, ${to.name} oyuncusuna ${replaced ? 'karşı teklif' : 'takas teklifi'} gönderdi. #takas${id}`);
   return null;
 }
 
@@ -1343,13 +1366,18 @@ function transferSquare(state: GameState, sqId: number, toId: string) {
   );
 }
 
-function tradeAccept(state: GameState, playerId: string): string | null {
-  const t = state.trade;
-  if (!t) return 'Bekleyen takas yok';
-  if (t.toId !== playerId) return 'Bu teklif sana değil';
-  if (!TRADE_PHASES.includes(state.phase)) return 'Şu an takas yapılamaz';
+function findTrade(state: GameState, tradeId: number | undefined, predicate: (t: Trade) => boolean): Trade | undefined {
+  const list = tradesOf(state);
+  return tradeId === undefined ? list.find(predicate) : list.find((t) => t.id === tradeId && predicate(t));
+}
+
+function tradeAccept(state: GameState, playerId: string, tradeId?: number): string | null {
+  const t = findTrade(state, tradeId, (x) => x.toId === playerId);
+  if (!t) return 'Bu teklif sana değil ya da artık yok';
+  if (NO_TRADE_PHASES.includes(state.phase)) return 'Şu an takas yapılamaz';
+  if (state.phase === 'auction') return 'Açık artırma bitince kabul edebilirsin';
   const err = checkTrade(state, t);
-  if (err) return err;
+  if (err) return `Teklif artık geçersiz: ${err}`;
   const from = player(state, t.fromId);
   const to = player(state, t.toId);
 
@@ -1377,37 +1405,29 @@ function tradeAccept(state: GameState, playerId: string): string | null {
   grant(from, to, t.give);
   grant(to, from, t.take);
 
-  state.trade = null;
+  state.trades = tradesOf(state).filter((x) => x !== t);
   setTradeStatus(state, t.id, 'accepted');
   st(state, from.id).trades += 1;
   st(state, to.id).trades += 1;
   log(state, `${to.name} takası kabul etti (${from.name} ↔ ${to.name}).${t.id ? ` #takas${t.id}` : ''}`);
-
-  const settled = t.settlesDebt ? debtOf(state, from.id) : undefined;
-  if (settled) {
-    state.debts = state.debts.filter((d) => d !== settled);
-    log(state, `${from.name} borcunu takasla kapattı (${settled.amount}).`);
-    debtCleared(state, from);
-  }
   return null;
 }
 
-function voidTrade(state: GameState) {
-  if (state.trade) setTradeStatus(state, state.trade.id, 'void');
-  state.trade = null;
+/** Oyuncunun dahil olduğu tüm bekleyen teklifleri düşürür (iflas, atılma). */
+function voidTradesOf(state: GameState, playerId: string) {
+  for (const t of tradesOf(state)) if (t.fromId === playerId || t.toId === playerId) setTradeStatus(state, t.id, 'void');
+  state.trades = tradesOf(state).filter((t) => t.fromId !== playerId && t.toId !== playerId);
 }
 
-function setTradeStatus(state: GameState, id: number | undefined, status: 'accepted' | 'rejected' | 'cancelled' | 'void') {
+function setTradeStatus(state: GameState, id: number | undefined, status: TradeRecord['status']) {
   const rec = id ? state.tradeHistory?.find((r) => r.id === id) : undefined;
   if (rec) rec.status = status;
 }
 
-function tradeReject(state: GameState, playerId: string, how: 'reject' | 'cancel'): string | null {
-  const t = state.trade;
-  if (!t) return 'Bekleyen takas yok';
-  if (how === 'reject' && t.toId !== playerId) return 'Bu teklif sana değil';
-  if (how === 'cancel' && t.fromId !== playerId) return 'Bu teklif senin değil';
-  state.trade = null;
+function tradeReject(state: GameState, playerId: string, how: 'reject' | 'cancel', tradeId?: number): string | null {
+  const t = findTrade(state, tradeId, (x) => (how === 'reject' ? x.toId === playerId : x.fromId === playerId));
+  if (!t) return how === 'reject' ? 'Bu teklif sana değil ya da artık yok' : 'Bu teklif senin değil ya da artık yok';
+  state.trades = tradesOf(state).filter((x) => x !== t);
   const who = player(state, playerId).name;
   setTradeStatus(state, t.id, how === 'reject' ? 'rejected' : 'cancelled');
   const tag = t.id ? ` #takas${t.id}` : '';

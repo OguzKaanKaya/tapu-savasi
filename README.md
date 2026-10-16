@@ -23,6 +23,9 @@ Arkadaşlarınla telefon ve bilgisayardan linkle oynayacağın Türkiye illeri t
 - Grup kartları (lobide açılıp kapanır, varsayılan açık): Şans'a 7, Kasa'ya 6 ek kart; yeni mekanikler: yüzde ödeme, ileri git, en zengine git, tur bekle, yer değiştir (seçim), en zenginden al, en fakire öde, bedava ev (seçim), arsa başına para. Kartlar `packages/shared/src/cards.ts` içinde.
 - Sıra süresi: her tur 2.5 dk (`TURN_SECONDS`), açık artırmada durur; süre dolunca sıra geçer (borçta parası yetiyorsa otomatik öder).
 - Oyun sonu özeti: varlık grafiği (üzerine gelince değerler), ödüller, oyuncu istatistikleri; odanın skor tablosu (lobide ve özette).
+- Borç: kira/vergi anında ödenir; para yetmezse eksiye düşer, ev sat/ipotek/takasla 0'ın üstüne çıkınca borç kendiliğinden kapanır; satacak bir şey kalmazsa 2.5 sn sonra otomatik iflas (iflas ekranıyla). Kira yerine takas kaldırıldı.
+- Takas: aynı anda birden çok teklif, turlar boyunca durur; gelen teklif açılır (kabul / reddet / revize et / kapat).
+- Animasyon: piyonlar tahta üstünde serbest katmanda; yürüyerek ya da (hapis, yer değiştirme) uçarak gider; para değişimleri +/- rozetle akarak değişir.
 - Cila: piyonlar kare kare yürür, zar animasyonu, sesler (kapatılabilir), sıra sana gelince titreşim, kazanan ekranı ve sıralama, lobide oyun ayarları (başlangıç parası, maaş, hapis cezası, açık artırma süresi). Üst sıradaki arsa adları düz okunur.
 - Kopan oyuncu: sırası gelince 60 sn geri sayım (DISCONNECT_SECONDS), süre bitince sıra geçer. Oda sahibi oyuncu atabilir (oyunda iflas kuralıyla elenir).
 

@@ -13,12 +13,10 @@ export type ClientAction =
         | 'jail-card'
         | 'pay-debt'
         | 'declare-bankruptcy'
-        | 'end-turn'
-        | 'trade-accept'
-        | 'trade-reject'
-        | 'trade-cancel';
+        | 'end-turn';
     }
-  | { type: 'trade-propose'; toId: string; give: TradeBundle; take: TradeBundle; settlesDebt: boolean }
+  | { type: 'trade-accept' | 'trade-reject' | 'trade-cancel'; tradeId: number }
+  | { type: 'trade-propose'; toId: string; give: TradeBundle; take: TradeBundle; replaces?: number }
   | { type: 'bid'; amount: number }
   | { type: 'build-house' | 'sell-house' | 'mortgage' | 'unmortgage'; squareId: number }
   | { type: 'auction-start'; squareId: number; startBid?: number }
@@ -42,7 +40,11 @@ function toEngine(a: ClientAction, playerId: string): Action {
     case 'choose':
       return { type: 'choose', playerId, targetId: a.targetId, squareId: a.squareId };
     case 'trade-propose':
-      return { type: 'trade-propose', playerId, toId: a.toId, give: a.give, take: a.take, settlesDebt: a.settlesDebt };
+      return { type: 'trade-propose', playerId, toId: a.toId, give: a.give, take: a.take, settlesDebt: false, replaces: a.replaces };
+    case 'trade-accept':
+    case 'trade-reject':
+    case 'trade-cancel':
+      return { type: a.type, playerId, tradeId: a.tradeId };
     default:
       return { type: a.type, playerId };
   }

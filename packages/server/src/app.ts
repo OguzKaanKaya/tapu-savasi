@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { createServer, type Server as HttpServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PAWNS, applyAction, createGame } from '@monopoly/shared';
+import { PAWNS, applyAction, createGame, nothingToSell } from '@monopoly/shared';
 import express from 'express';
 import { Server } from 'socket.io';
 import { z } from 'zod';
@@ -70,6 +70,8 @@ export interface AppOptions {
   disconnectSeconds?: number;
   /** Sıra süresi (varsayılan 150 sn = 2.5 dk) */
   turnSeconds?: number;
+  /** Satacak bir şeyi kalmayan borçlu kaç ms sonra iflas eder (varsayılan 2500) */
+  bankruptDelayMs?: number;
 }
 
 export function createApp(options: AppOptions = {}): {
@@ -84,6 +86,7 @@ export function createApp(options: AppOptions = {}): {
   const rooms = new RoomStore();
   const disconnectMs = (options.disconnectSeconds ?? Number(process.env.DISCONNECT_SECONDS ?? 60)) * 1000;
   const turnMs = (options.turnSeconds ?? Number(process.env.TURN_SECONDS ?? 150)) * 1000;
+  const bankruptMs = options.bankruptDelayMs ?? 2500;
   const store = options.dataDir ? new Persistence(options.dataDir) : null;
   /** Odayı hareketli işaretler ve diske yazdırır. */
   const touch = (room: Room) => {
@@ -155,7 +158,34 @@ export function createApp(options: AppOptions = {}): {
    * Bağlantısı kopuk oyuncu oyunu bekletiyorsa geri sayım başlar; süre dolunca
    * sırası geçer (sıra belirlemede otomatik zar atılır). Odada kimse bağlı değilse işlemez.
    */
+  /** Parası eksi ve satacak bir şeyi kalmayan borçlu: herkes eksiyi görsün diye 2.5 sn sonra iflas. */
+  function syncBankruptTimer(room: Room) {
+    const g = room.game;
+    const doomed = g?.phase === 'debt' ? g.debts.find((d) => {
+      const p = g.players.find((x) => x.id === d.debtorId);
+      return p && !p.bankrupt && p.cash < 0 && nothingToSell(g, p.id);
+    }) : undefined;
+    if (!doomed) {
+      if (room.bankruptTimer) clearTimeout(room.bankruptTimer);
+      room.bankruptTimer = null;
+      return;
+    }
+    if (room.bankruptTimer) return;
+    room.bankruptTimer = setTimeout(() => {
+      room.bankruptTimer = null;
+      if (!room.game) return;
+      const r = applyAction(room.game, { type: 'auto-bankrupt', playerId: doomed.debtorId });
+      if (r.ok) room.game = r.state;
+      syncAuctionTimer(room);
+      syncTurnTimer(room);
+      touch(room);
+      broadcastGame(room);
+    }, bankruptMs);
+    room.bankruptTimer.unref?.();
+  }
+
   function syncTurnTimer(room: Room) {
+    syncBankruptTimer(room);
     const g = room.game;
     const now = Date.now();
     const clear = () => {

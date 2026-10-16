@@ -589,3 +589,69 @@ h1 { letter-spacing: 0.01em; }
 .scoreboard li { display: grid; grid-template-columns: 26px 22px 1fr auto; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 10px; background: var(--bg2); }
 .scoreboard li:first-child { background: color-mix(in srgb, #e0a800 16%, var(--bg2)); }
 .scoreboard .score small { color: var(--muted); }
+
+/* =================== piyon katmanı (tahta üstünde serbest hareket) =================== */
+.board { position: relative; }
+.token-layer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+.piece {
+  position: absolute;
+  width: max(4.8cqw, 22px);
+  height: max(4.8cqw, 22px);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pc) 70%, #fff), var(--pc) 60%);
+  border: max(0.4cqw, 2px) solid #fff;
+  box-shadow: 0 0.5cqw 1.2cqw rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.45);
+  display: grid;
+  place-items: center;
+  transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px)));
+  transition: left 0.14s linear, top 0.14s linear;
+}
+.piece .pawn { width: 66%; height: 66%; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); }
+.piece .pawn-body > * { stroke: rgba(0, 0, 0, 0.3); stroke-width: 0.8; }
+.piece.mine { border-color: #ffd84d; }
+.piece.active { z-index: 2; animation: piece-pulse 1.4s ease-out infinite; }
+@keyframes piece-pulse {
+  0% { box-shadow: 0 0.5cqw 1.2cqw rgba(0, 0, 0, 0.65), 0 0 0 0 color-mix(in srgb, var(--pc) 80%, #fff); }
+  100% { box-shadow: 0 0.5cqw 1.2cqw rgba(0, 0, 0, 0.65), 0 0 0 max(1.6cqw, 8px) transparent; }
+}
+.piece.flying {
+  z-index: 3;
+  transition: left 0.7s cubic-bezier(0.45, 0, 0.2, 1), top 0.7s cubic-bezier(0.45, 0, 0.2, 1);
+  animation: piece-fly 0.7s ease-in-out;
+}
+@keyframes piece-fly {
+  0%, 100% { transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(1); }
+  50% { transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(1.7); }
+}
+@media (prefers-reduced-motion: reduce) { .piece, .piece.flying { transition: none; animation: none; } }
+.tokens { display: none; }
+
+/* =================== para animasyonu =================== */
+.cash-cell { display: inline-flex; justify-content: flex-end; }
+.cash-anim { display: inline-flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
+.cash-anim .cash { font-weight: 600; transition: color 0.2s; }
+.cash-anim .cash.neg, .neg { color: #ff6b6b; font-weight: 700; }
+.cash-delta { font-size: 0.8rem; font-weight: 700; padding: 1px 6px; border-radius: 999px; animation: delta-in 0.25s ease-out; }
+.cash-delta.up { color: #5ee08f; background: color-mix(in srgb, var(--success) 18%, transparent); }
+.cash-delta.down { color: #ff8a8e; background: color-mix(in srgb, var(--danger) 18%, transparent); }
+@keyframes delta-in { from { transform: translateY(-6px) scale(1.3); opacity: 0; } to { transform: none; opacity: 1; } }
+.debt-card { border-color: color-mix(in srgb, var(--danger) 60%, var(--border)) !important; }
+
+/* =================== iflas ekranı =================== */
+.bankrupt-overlay { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(8, 6, 20, 0.55); animation: bk-fade 3.4s ease forwards; pointer-events: none; }
+.bankrupt-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 26px 40px; border-radius: 18px; background: #1a1633; border: 2px solid var(--danger); box-shadow: 0 0 60px color-mix(in srgb, var(--danger) 45%, transparent); animation: bk-pop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.bankrupt-card h2 { margin: 0; font-size: 1.8rem; color: #ff8a8e; }
+.bankrupt-card p { margin: 0; color: var(--muted); }
+.bk-pawn { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; background: color-mix(in srgb, var(--pc) 25%, #15122b); border: 3px solid var(--pc); animation: bk-fall 1.6s ease-in 0.5s forwards; }
+@keyframes bk-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes bk-fall { 0% { transform: none; } 30% { transform: rotate(-12deg); } 100% { transform: rotate(80deg) translateY(10px); filter: grayscale(1); opacity: 0.6; } }
+@keyframes bk-fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* =================== takas listesi =================== */
+.trade-row { width: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; min-height: 44px; padding: 8px 10px; border-radius: 10px; background: var(--bg2); color: var(--text); border: 1px solid var(--border); font-weight: 400; text-align: left; font-size: 0.85rem; }
+.trade-row.incoming { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); background: color-mix(in srgb, var(--accent) 14%, var(--bg2)); }
+.trade-row .tr-sum { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trade-row .tr-open { font-weight: 700; color: #d8ccff; }
+.offer-modal { width: min(620px, 100%); }
+.offer-actions { justify-content: stretch; }
+.offer-actions button { flex: 1; }

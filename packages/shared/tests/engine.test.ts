@@ -391,7 +391,9 @@ describe('borç ve iflas', () => {
     s.players[0]!.position = 0;
     s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 3] });
     expect(s.phase).toBe('debt');
-    expect(s.debts[0]).toMatchObject({ debtorId: 'a', creditorId: null, amount: 200 });
+    // 100'ü hemen öder, kalan 100 eksi bakiye olarak borç durur
+    expect(cashOf(s, 'a')).toBe(-100);
+    expect(s.debts[0]).toMatchObject({ debtorId: 'a', creditorId: null, amount: 100 });
   });
 
   it('ipotek edip borcu öder', () => {
@@ -399,10 +401,10 @@ describe('borç ve iflas', () => {
     give(s, 'a', 39);
     s.players[0]!.cash = 100;
     s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 3] });
-    expect(fails(s, { type: 'pay-debt', playerId: 'a' })).toMatch(/yetmiyor/);
-    s = ok(s, { type: 'mortgage', playerId: 'a', squareId: 39 });
-    s = ok(s, { type: 'pay-debt', playerId: 'a' });
+    expect(fails(s, { type: 'pay-debt', playerId: 'a' })).toMatch(/eksi/);
+    s = ok(s, { type: 'mortgage', playerId: 'a', squareId: 39 }); // -100 + 200: borç kendiliğinden kapanır
     expect(s.phase).toBe('end-turn');
+    expect(s.debts).toEqual([]);
     expect(cashOf(s, 'a')).toBe(100 + 200 - 200);
   });
 
@@ -420,7 +422,7 @@ describe('borç ve iflas', () => {
     expect(s.players.find((p) => p.id === 'a')!.bankrupt).toBe(true);
     expect(s.properties[37]!.ownerId).toBe('b');
     expect(s.properties[37]!.mortgaged).toBe(true);
-    expect(cashOf(s, 'b')).toBe(before + 3 + 175);
+    expect(cashOf(s, 'b')).toBe(before); // 3'ü kira gelince almıştı; eksi kısım kimseye gitmez
     expect(s.currentPlayerId).toBe('b');
   });
 
@@ -433,7 +435,7 @@ describe('borç ve iflas', () => {
     s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 2] }); // kira 50
     const before = cashOf(s, 'b');
     s = ok(s, { type: 'declare-bankruptcy', playerId: 'a' });
-    expect(cashOf(s, 'b')).toBe(before + 50);
+    expect(cashOf(s, 'b')).toBe(before + 47); // 3'ü hemen almıştı, kalan 47 iflasta
     expect(s.properties[37]!.ownerId).toBeNull();
     expect(s.properties[37]!.mortgaged).toBe(false);
     expect(s.players.reduce((n, p) => n + p.cash, 0)).toBe(1500 + 1500 + 50 + 0 * 1); // a:0, b:1550, c:1500
@@ -589,7 +591,8 @@ describe('Şans ve Kasa kartları', () => {
     t.players[0]!.cash = 60;
     t = ok(t, { type: 'roll', playerId: 'a', dice: [1, 1] });
     expect(t.phase).toBe('debt');
-    expect(t.debts[0]?.amount).toBe(100);
+    expect(t.debts[0]?.amount).toBe(40); // 60'ı hemen bölüştürdü, 40 eksik
+    expect(cashOf(t, 'a')).toBe(-40);
     t = ok(t, { type: 'declare-bankruptcy', playerId: 'a' });
     expect(cashOf(t, 'b')).toBe(1530);
     expect(cashOf(t, 'c')).toBe(1530);
@@ -645,14 +648,14 @@ describe('takas ve kapitülasyon', () => {
     give(s, 'a', 1);
     give(s, 'b', 6);
     s = ok(s, propose(s, 'a', 'b', B({ squares: [1], cash: 100 }), B({ squares: [6] })));
-    expect(s.trade).not.toBeNull();
+    expect(s.trades!.length).toBe(1);
     expect(fails(s, { type: 'trade-accept', playerId: 'c' })).toMatch(/sana değil/);
     s = ok(s, { type: 'trade-accept', playerId: 'b' });
     expect(s.properties[1]!.ownerId).toBe('b');
     expect(s.properties[6]!.ownerId).toBe('a');
     expect(cashOf(s, 'a')).toBe(1400);
     expect(cashOf(s, 'b')).toBe(1600);
-    expect(s.trade).toBeNull();
+    expect(s.trades).toEqual([]);
   });
 
   it('red, geri çekme ve geçersiz teklifler', () => {
@@ -662,12 +665,15 @@ describe('takas ve kapitülasyon', () => {
     expect(fails(s, propose(s, 'a', 'b', B({ cash: 5000 })))).toMatch(/paraya/);
     expect(fails(s, propose(s, 'a', 'b'))).toMatch(/Boş/);
     s = ok(s, propose(s, 'a', 'b', B({ squares: [1] })));
-    expect(fails(s, propose(s, 'c', 'b', B({ cash: 1 })))).toMatch(/Bekleyen/);
-    s = ok(s, { type: 'trade-reject', playerId: 'b' });
+    // Aynı anda başka teklifler de olabilir
+    s = ok(s, propose(s, 'c', 'b', B({ cash: 1 })));
+    expect(s.trades!.length).toBe(2);
+    s = ok(s, { type: 'trade-reject', playerId: 'b', tradeId: s.trades![0]!.id });
+    expect(s.trades!.length).toBe(1);
     expect(s.properties[1]!.ownerId).toBe('a');
     s = ok(s, propose(s, 'a', 'b', B({ squares: [1] })));
-    s = ok(s, { type: 'trade-cancel', playerId: 'a' });
-    expect(s.trade).toBeNull();
+    s = ok(s, { type: 'trade-cancel', playerId: 'a', tradeId: s.trades!.find((t) => t.fromId === 'a')!.id });
+    expect(s.trades!.map((t) => t.fromId)).toEqual(['c']);
   });
 
   it('evli grubun arsası takas edilemez', () => {
@@ -729,57 +735,36 @@ describe('takas ve kapitülasyon', () => {
     expect(s.capitulations.length).toBe(0);
   });
 
-  it('kira yerine takas: kabul edilirse borç kapanır, reddedilirse borç kalır', () => {
-    let s = started();
-    give(s, 'b', 39);
-    give(s, 'a', 1);
-    s.properties[39]!.houses = 0;
-    s.players[0]!.cash = 10;
-    s = at(s, 'a', 36);
-    s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 2] }); // 39 İstanbul kirası 50
-    expect(s.phase).toBe('debt');
-    expect(fails(s, propose(s, 'b', 'a', B({ cash: 1 })))).toMatch(/borçlu/);
-    expect(fails(s, propose(s, 'a', 'c', B({ squares: [1] }), B(), true))).toMatch(/karşılayamaz/);
-    s = ok(s, propose(s, 'a', 'b', B({ squares: [1] }), B(), true));
-    s = ok(s, { type: 'trade-reject', playerId: 'b' });
-    expect(s.phase).toBe('debt');
-    s = ok(s, propose(s, 'a', 'b', B({ squares: [1] }), B(), true));
-    s = ok(s, { type: 'trade-accept', playerId: 'b' });
-    expect(s.phase).toBe('end-turn');
-    expect(s.debts).toEqual([]);
-    expect(s.properties[1]!.ownerId).toBe('b');
-  });
 
-  it('borç başlayınca başkasının teklifi düşer', () => {
-    let s = started();
-    give(s, 'b', 39);
-    s = ok(s, propose(s, 'c', 'a', B({ cash: 5 })));
-    s.players[0]!.cash = 10;
-    s = at(s, 'a', 36);
-    s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 2] });
-    expect(s.phase).toBe('debt');
-    expect(s.trade).toBeNull();
-  });
 });
 
-describe('kira her zaman borç olarak açılır', () => {
-  it('parası yetse bile kiracı kira yerine takas teklif edebilir', () => {
+describe('kira anında ödenir, parası yetmezse eksiye düşer', () => {
+  it('parası yetiyorsa kira hemen gider', () => {
     let s = started();
     give(s, 'b', 6);
-    give(s, 'a', 1);
     s.players[0]!.position = 4;
     s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 1] });
-    expect(s.phase).toBe('debt');
-    expect(cashOf(s, 'a')).toBe(1500); // otomatik ödenmedi
-    s = ok(s, {
-      type: 'trade-propose', playerId: 'a', toId: 'b',
-      give: { cash: 0, squares: [1], jailCards: 0, grants: [] },
-      take: { cash: 0, squares: [], jailCards: 0, grants: [] }, settlesDebt: true,
-    });
-    s = ok(s, { type: 'trade-accept', playerId: 'b' });
-    expect(cashOf(s, 'a')).toBe(1500);
+    expect(cashOf(s, 'a')).toBe(1494);
+    expect(cashOf(s, 'b')).toBe(1506);
+    expect(s.phase).toBe('roll');
+  });
+
+  it('yetmezse eksiye düşer, satınca borç kapanır; satacak bir şey yoksa otomatik iflas edilebilir', () => {
+    let s = started();
+    give(s, 'b', 39);
+    s.properties[39]!.houses = 1; // kira 200
+    give(s, 'a', 1);
+    s.players[0]!.cash = 50;
+    s.players[0]!.position = 36;
+    s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 2] });
+    expect(cashOf(s, 'a')).toBe(-150);
+    expect(cashOf(s, 'b')).toBe(1550);
+    expect(fails(s, { type: 'auto-bankrupt', playerId: 'a' })).toMatch(/satacak/);
+    s = ok(s, { type: 'mortgage', playerId: 'a', squareId: 1 }); // +30 → -120
+    expect(cashOf(s, 'a')).toBe(-120);
+    s = ok(s, { type: 'auto-bankrupt', playerId: 'a' });
+    expect(s.players[0]!.bankrupt).toBe(true);
     expect(s.properties[1]!.ownerId).toBe('b');
-    expect(s.phase).toBe('roll'); // çift attı
   });
 });
 
@@ -848,17 +833,15 @@ describe('çoklu borç (doğum günü kartı)', () => {
     let s = birthday([5, 500]);
     expect(s.phase).toBe('debt');
     expect(s.debts.length).toBe(1);
-    expect(s.debts[0]).toMatchObject({ debtorId: 'b', creditorId: 'a', amount: 10 });
-    expect(cashOf(s, 'a')).toBe(1510);
-    expect(fails(s, { type: 'pay-debt', playerId: 'b' })).toMatch(/yetmiyor/);
-    // sadece borçlu takas teklif edebilir
+    expect(s.debts[0]).toMatchObject({ debtorId: 'b', creditorId: 'a', amount: 5 });
+    expect(cashOf(s, 'b')).toBe(-5);
+    expect(cashOf(s, 'a')).toBe(1515); // b'nin 5'i hemen geldi
     const bundle = { cash: 0, squares: [], jailCards: 0, grants: [] };
-    expect(fails(s, { type: 'trade-propose', playerId: 'c', toId: 'a', give: { ...bundle, cash: 1 }, take: bundle, settlesDebt: false })).toMatch(/borçlu/);
-    // b, c'den takasla para bulur
+    // b, c'den takasla para bulur; para 0'ın üstüne çıkınca borç kendiliğinden kapanır
     s = ok(s, { type: 'trade-propose', playerId: 'b', toId: 'c', give: bundle, take: { ...bundle, cash: 20 }, settlesDebt: false });
     s = ok(s, { type: 'trade-accept', playerId: 'c' });
-    s = ok(s, { type: 'pay-debt', playerId: 'b' });
     expect(s.debts).toEqual([]);
+    expect(cashOf(s, 'b')).toBe(15);
     expect(cashOf(s, 'a')).toBe(1520);
     expect(s.phase).toBe('roll'); // çift attığı için ek zar
   });
@@ -1000,5 +983,36 @@ describe('grup kartları', () => {
     t = rig(at(t, 'a', 0), 'chest', 'Deprem');
     t = ok(t, { type: 'roll', playerId: 'a', dice: [1, 1] });
     expect(cashOf(t, 'a')).toBe(1530);
+  });
+});
+
+
+describe('çoklu takas teklifleri', () => {
+  const B = (o: Partial<{ cash: number; squares: number[] }> = {}) => ({ cash: 0, squares: [] as number[], jailCards: 0, grants: [], ...o });
+  it('bir oyuncuya birden çok teklif gelir, turlar boyunca durur; revize karşı teklif olur', () => {
+    let s = started();
+    give(s, 'a', 1);
+    s = ok(s, { type: 'trade-propose', playerId: 'b', toId: 'a', give: B({ cash: 50 }), take: B({ squares: [1] }), settlesDebt: false });
+    s = ok(s, { type: 'trade-propose', playerId: 'c', toId: 'a', give: B({ cash: 70 }), take: B({ squares: [1] }), settlesDebt: false });
+    expect(s.trades!.filter((t) => t.toId === 'a').length).toBe(2);
+    // tur geçer, teklifler durur
+    s = ok(s, { type: 'roll', playerId: 'a', dice: [2, 2] });
+    s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 3] });
+    s = pay(s);
+    if (s.phase === 'decision') s = ok(s, { type: 'decline', playerId: 'a' });
+    if (s.phase === 'auction') s = ok(s, { type: 'auction-end' });
+    if (s.phase === 'end-turn') s = ok(s, { type: 'end-turn', playerId: 'a' });
+    expect(s.trades!.length).toBe(2);
+    // a, b'nin teklifini revize eder: 100 ister
+    const fromB = s.trades!.find((t) => t.fromId === 'b')!;
+    s = ok(s, { type: 'trade-propose', playerId: 'a', toId: 'b', give: B({ squares: [1] }), take: B({ cash: 100 }), settlesDebt: false, replaces: fromB.id });
+    expect(s.trades!.some((t) => t.id === fromB.id)).toBe(false);
+    expect(s.tradeHistory!.find((r) => r.id === fromB.id)!.status).toBe('countered');
+    const counter = s.trades!.find((t) => t.fromId === 'a')!;
+    s = ok(s, { type: 'trade-accept', playerId: 'b', tradeId: counter.id });
+    expect(s.properties[1]!.ownerId).toBe('b');
+    // c'nin teklifi artık geçersiz (a'nın arsası yok)
+    const fromC = s.trades!.find((t) => t.fromId === 'c')!;
+    expect(fails(s, { type: 'trade-accept', playerId: 'a', tradeId: fromC.id })).toMatch(/geçersiz/);
   });
 });

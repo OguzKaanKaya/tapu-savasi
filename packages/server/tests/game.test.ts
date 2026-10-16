@@ -174,10 +174,10 @@ describe('takas', () => {
       type: 'trade-propose', toId: b.id, give: { ...empty, cash: 100 }, take: empty, settlesDebt: false,
     });
     expect(r1.ok).toBe(true);
-    await waitFor(() => b.latest()!.trade !== null);
+    await waitFor(() => (b.latest()!.trades ?? []).length > 0);
     const r2 = await emit<{ ok: boolean }>(b.socket, 'game:action', { type: 'trade-accept' });
     expect(r2.ok).toBe(true);
-    await waitFor(() => a.latest()!.trade === null);
+    await waitFor(() => (a.latest()!.trades ?? []).length === 0);
     const cash = (id: string) => a.latest()!.players.find((p) => p.id === id)!.cash;
     expect(cash(a.id)).toBe(1400);
     expect(cash(b.id)).toBe(1600);
