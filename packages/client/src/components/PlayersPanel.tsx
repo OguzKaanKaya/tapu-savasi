@@ -11,6 +11,9 @@ interface Props {
   hostId: string | null;
   turnSkipEndsAt: number | null;
   onKick: (playerId: string) => void;
+  /** Tahtada mülkleri vurgulanan oyuncu */
+  focusId?: string | null;
+  onFocus?: (playerId: string | null) => void;
 }
 
 function useSeconds(endsAt: number | null): number {
@@ -23,7 +26,7 @@ function useSeconds(endsAt: number | null): number {
   return endsAt ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : 0;
 }
 
-export function PlayersPanel({ game, me, hostId, turnSkipEndsAt, onKick }: Props) {
+export function PlayersPanel({ game, me, hostId, turnSkipEndsAt, onKick, focusId, onFocus }: Props) {
   const seconds = useSeconds(turnSkipEndsAt);
   const isHost = !!me && me === hostId;
   const current = game.players.find((p) => p.id === game.currentPlayerId);
@@ -39,7 +42,15 @@ export function PlayersPanel({ game, me, hostId, turnSkipEndsAt, onKick }: Props
         {game.players.map((p) => {
           const props = Object.values(game.properties).filter((x) => x.ownerId === p.id).length;
           return (
-            <li key={p.id} className={[p.bankrupt ? 'out' : '', p.id === game.currentPlayerId ? 'turn' : ''].join(' ')}>
+            <li
+              key={p.id}
+              className={[p.bankrupt ? 'out' : '', p.id === game.currentPlayerId ? 'turn' : '', onFocus ? 'focusable' : '', focusId === p.id ? 'focused' : ''].join(' ')}
+              onClick={(e) => {
+                // içteki butonlar (at vb.) seçimi değiştirmesin
+                if (!onFocus || (e.target as HTMLElement).closest('button')) return;
+                onFocus(focusId === p.id ? null : p.id);
+              }}
+            >
               <i className="pawn-badge" style={{ ['--pc' as string]: p.color }}>
                 <Pawn pawn={p.pawn} color={p.color} size={20} />
               </i>

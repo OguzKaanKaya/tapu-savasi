@@ -2,6 +2,7 @@ import type { GameState, PlayerStats } from '@monopoly/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { money } from '../theme';
 import type { ScoreRow } from '../useConnection';
+import { ModalBackdrop } from './Modal';
 import { Pawn } from './Pawn';
 
 const EMPTY: PlayerStats = { rentPaid: 0, rentReceived: 0, doubles: 0, jailed: 0, bought: 0, cards: 0, passedGo: 0, maxWorth: 0, trades: 0 };
@@ -143,7 +144,7 @@ export function GameSummary({ game, scores, onClose }: { game: GameState; scores
   }, [game]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <ModalBackdrop onClose={onClose}>
       <section className="panel summary" role="dialog" aria-label="Oyun özeti">
         <div className="panel-head">
           <h2 className="panel-title left">Oyun özeti{winner ? ` · ${winner.name} kazandı` : ''}</h2>
@@ -217,7 +218,7 @@ export function GameSummary({ game, scores, onClose }: { game: GameState; scores
           </>
         )}
       </section>
-    </div>
+    </ModalBackdrop>
   );
 }
 

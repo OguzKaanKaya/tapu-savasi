@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { useState } from 'react';
 import { check, type ClientAction } from '../legal';
 import { money } from '../theme';
+import { ModalBackdrop } from './Modal';
 import { PropertyCard } from './PropertyCard';
 
 interface Props {
@@ -51,7 +52,7 @@ export function SquareDetail({ game, me, squareId, act, onClose }: Props) {
   };
 
   return (
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose?.()}>
+    <ModalBackdrop onClose={onClose}>
       <section className="pcard-modal" role="dialog" aria-label={sq.name}>
         {onClose && (
           <button type="button" className="icon-btn pcard-close" aria-label="Kapat" onClick={onClose}>
@@ -94,6 +95,6 @@ export function SquareDetail({ game, me, squareId, act, onClose }: Props) {
         </>
       )}
       </section>
-    </div>
+    </ModalBackdrop>
   );
 }

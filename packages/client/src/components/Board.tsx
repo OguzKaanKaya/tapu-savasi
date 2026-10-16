@@ -51,6 +51,8 @@ interface Props {
   onOpenTrade?: (id: number) => void;
   /** Sıra süresinin bittiği an (sunucudan) */
   turnEndsAt?: number | null;
+  /** Seçili oyuncu: sadece onun mülkleri renkli, diğer kareler gri */
+  focusId?: string | null;
 }
 
 const STEP_MS = 150;
@@ -85,8 +87,14 @@ const SPREAD: [number, number][][] = [
 
 interface Job {
   playerId: string;
+  from: number;
   to: number;
   kind: 'walk' | 'back' | 'jump';
+}
+
+/** Yürüme yönünde a'dan b'ye kaç kare var. */
+function dist(a: number, b: number, kind: 'walk' | 'back'): number {
+  return ((kind === 'back' ? a - b : b - a) + 40) % 40;
 }
 
 /**
@@ -94,12 +102,21 @@ interface Job {
  * hapse gitme ve yer değiştirme uçarak olur. Böylece piyon hiç ışınlanmaz.
  */
 function useMoveAnimator(game: GameState) {
-  const [shown, setShown] = useState<Record<string, number>>(() => Object.fromEntries(game.players.map((p) => [p.id, p.position])));
+  const [shown, setShownState] = useState<Record<string, number>>(() => Object.fromEntries(game.players.map((p) => [p.id, p.position])));
   const [flying, setFlying] = useState<Record<string, boolean>>({});
   const lastSeq = useRef<number>(game.moveSeq ?? 0);
   const queue = useRef<Job[]>([]);
   const jumpUntil = useRef(0);
   const lastRoll = useRef(game.rollSeq ?? 0);
+  // Gösterilen konum ref'te de tutulur: kuyruk işlemi state updater'ı içinde yapılmaz
+  // (StrictMode updater'ı iki kez çağırır, iş iki kez silinip hareket kayıyordu).
+  const shownRef = useRef(shown);
+  const playersRef = useRef(game.players);
+  playersRef.current = game.players;
+  const setShown = (next: Record<string, number>) => {
+    shownRef.current = next;
+    setShownState(next);
+  };
 
   useEffect(() => {
     const fresh = (game.moves ?? []).filter((m) => m.seq > lastSeq.current);
@@ -112,7 +129,7 @@ function useMoveAnimator(game: GameState) {
     }
     if (fresh.length) {
       lastSeq.current = Math.max(...fresh.map((m) => m.seq));
-      for (const m of fresh) queue.current.push({ playerId: m.playerId, to: m.to, kind: m.kind });
+      for (const m of fresh) queue.current.push({ playerId: m.playerId, from: m.from, to: m.to, kind: m.kind });
       // Kuyruktaki tüm hareketlerin süresi: para animasyonu bundan sonra başlar
       let ms = 0;
       for (const m of fresh) {
@@ -127,50 +144,50 @@ function useMoveAnimator(game: GameState) {
   useEffect(() => {
     const t = window.setInterval(() => {
       if (Date.now() < jumpUntil.current) return;
+      const prev = shownRef.current;
       const job = queue.current[0];
       if (!job) {
         // Kuyruk boşsa gerçek konumla eşitle (kayıtsız değişiklikler için)
         setFlying((f) => (Object.keys(f).length ? {} : f));
-        setShown((prev) => {
-          let changed = false;
-          const next = { ...prev };
-          for (const p of game.players) {
-            if (next[p.id] !== p.position) {
-              next[p.id] = p.position;
-              changed = true;
-            }
+        let changed = false;
+        const next = { ...prev };
+        for (const p of playersRef.current) {
+          if (next[p.id] !== p.position) {
+            next[p.id] = p.position;
+            changed = true;
           }
-          return changed ? next : prev;
-        });
+        }
+        if (changed) setShown(next);
         return;
       }
       if (job.kind === 'jump') {
-        setFlying((f) => ({ ...f, [job.playerId]: true }));
-        setShown((prev) => ({ ...prev, [job.playerId]: job.to }));
-        jumpUntil.current = Date.now() + JUMP_MS;
         queue.current.shift();
+        setFlying((f) => ({ ...f, [job.playerId]: true }));
+        setShown({ ...prev, [job.playerId]: job.to });
+        jumpUntil.current = Date.now() + JUMP_MS;
         return;
       }
       setFlying((f) => (f[job.playerId] ? { ...f, [job.playerId]: false } : f));
-      setShown((prev) => {
-        const cur = prev[job.playerId] ?? job.to;
-        if (cur === job.to) {
-          queue.current.shift();
-          return prev;
-        }
-        const step = job.kind === 'back' ? -1 : 1;
-        const nxt = (cur + step + 40) % 40;
-        if (nxt === job.to) queue.current.shift();
-        return { ...prev, [job.playerId]: nxt };
-      });
+      let cur = prev[job.playerId] ?? job.from;
+      // Piyon bu hareketin yolu üstünde değilse (kaçan güncelleme, yeniden bağlanma vb.)
+      // tüm tahtayı dolaşmasın: hareketin başladığı kareden yürüsün.
+      if (dist(job.from, cur, job.kind) > dist(job.from, job.to, job.kind)) cur = job.from;
+      if (cur === job.to) {
+        queue.current.shift();
+        if (prev[job.playerId] !== cur) setShown({ ...prev, [job.playerId]: cur });
+        return;
+      }
+      const nxt = (cur + (job.kind === 'back' ? -1 : 1) + 40) % 40;
+      if (nxt === job.to) queue.current.shift();
+      setShown({ ...prev, [job.playerId]: nxt });
     }, STEP_MS);
     return () => window.clearInterval(t);
-  }, [game.players]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { shown, flying };
 }
 
-export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEndsAt }: Props) {
+export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEndsAt, focusId }: Props) {
   const { shown, flying } = useMoveAnimator(game);
   const playersBySquare = new Map<number, typeof game.players>();
   for (const p of game.players) {
@@ -201,6 +218,10 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
               selected === sq.id ? 'selected' : '',
               prop?.mortgaged ? 'mortgaged' : '',
               owner ? 'owned' : '',
+              me && prop?.ownerId === me ? 'mine' : '',
+              prop && prop.houses > 0 ? 'built' : '',
+              prop && prop.houses >= 5 ? 'has-hotel' : '',
+              focusId && prop?.ownerId !== focusId ? 'dimmed' : '',
             ].join(' ')}
             style={{ gridRow: row, gridColumn: col, ['--tc' as string]: squareColor(sq.id), ...(owner ? { ['--own' as string]: owner } : {}) }}
             onClick={() => onSelect(sq.id)}
@@ -214,6 +235,7 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
                 {prop && prop.houses > 0 && <Buildings houses={prop.houses} />}
               </span>
             )}
+            {owner && <span className="own-band" aria-hidden="true" />}
             <span className="face">
               <span className="mid">
                 {sq.kind !== 'property' && <SquareIcon sq={sq} />}
@@ -225,7 +247,7 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
                 </span>
               </span>
               {text.sub && (
-                <span className="price" style={owner ? { background: owner } : undefined}>
+                <span className="price" style={owner ? { background: `color-mix(in srgb, ${owner} 70%, #0b0820)` } : undefined}>
                   {prop?.mortgaged ? 'İPOTEK' : text.sub}
                 </span>
               )}
@@ -287,7 +309,6 @@ function Dice({
   const recent = game.log.slice(-6).reverse();
   return (
     <div className="center-inner">
-      <div className="center-title">MONOPOLY</div>
       {dice && <RollingDice dice={dice} seq={game.rollSeq ?? 0} initialSeq={initialSeq.current} />}
       {current && game.phase !== 'finished' && game.phase !== 'start-roll' && (
         <div className="turn-info">

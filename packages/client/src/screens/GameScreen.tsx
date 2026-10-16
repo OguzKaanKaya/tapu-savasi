@@ -24,6 +24,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
   const [muted, setMutedState] = useState(isMuted);
   const [copied, setCopied] = useState(false);
   const [viewTrade, setViewTrade] = useState<number | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [summary, setSummary] = useState(false);
   const [bankruptShow, setBankruptShow] = useState<{ name: string; color: string; pawn?: string } | null>(null);
   const bankruptSeen = useRef<Set<string> | null>(null);
@@ -138,7 +139,15 @@ export function GameScreen({ conn }: { conn: Connection }) {
 
   const right = (
     <>
-      <PlayersPanel game={game} me={me} hostId={room.hostId} turnSkipEndsAt={conn.turnSkipEndsAt} onKick={conn.kick} />
+      <PlayersPanel
+        game={game}
+        me={me}
+        hostId={room.hostId}
+        turnSkipEndsAt={conn.turnSkipEndsAt}
+        onKick={conn.kick}
+        focusId={focusId}
+        onFocus={setFocusId}
+      />
       {me && inGame && (
         <div className="resign-row">
           <ResignButton game={game} me={me} act={conn.act} />
@@ -164,6 +173,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
             onSelect={setSelected}
             onOpenTrade={setViewTrade}
             turnEndsAt={conn.turnSkipEndsAt}
+            focusId={focusId}
             stage={
               <>
                 {action}
@@ -180,7 +190,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
 
   return (
     <main className="gamepage narrow">
-      <Board game={game} me={me} selected={selected} onSelect={setSelected} onOpenTrade={setViewTrade} turnEndsAt={conn.turnSkipEndsAt} />
+      <Board game={game} me={me} selected={selected} onSelect={setSelected} onOpenTrade={setViewTrade} turnEndsAt={conn.turnSkipEndsAt} focusId={focusId} />
       <div className="stage-narrow">
         {action}
         {newGame}

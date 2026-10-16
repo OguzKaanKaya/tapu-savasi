@@ -12,6 +12,7 @@ import { check, type ClientAction } from '../legal';
 import { grantSentence, scopePlace, usesText } from '../capText';
 import { GROUP_COLORS, GROUP_NAMES, groupLabel, money, squareColor } from '../theme';
 import { fromName, toName } from '../tr';
+import { ModalBackdrop } from './Modal';
 
 interface Props {
   game: GameState;
@@ -73,7 +74,7 @@ export function TradeView({ game, id, onClose }: { game: GameState; id: number; 
   const rec = game.tradeHistory?.find((r) => r.id === id);
   const p = (pid: string) => game.players.find((x) => x.id === pid);
   return (
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <ModalBackdrop onClose={onClose}>
       <section className="panel trade-view" role="dialog" aria-label="Takas">
         <div className="panel-head">
           <h2 className="panel-title left">Takas #{id}</h2>
@@ -107,7 +108,7 @@ export function TradeView({ game, id, onClose }: { game: GameState; id: number; 
           </>
         )}
       </section>
-    </div>
+    </ModalBackdrop>
   );
 }
 
@@ -183,7 +184,7 @@ export function TradePanel({ game, me, act }: Props) {
       {others.length > 0 && <p className="muted small">Başkaları arasında {others.length} teklif var.</p>}
 
       {open && open.toId === me && (
-        <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && setOpenId(null)}>
+        <ModalBackdrop onClose={() => setOpenId(null)}>
           <section className="panel offer-modal" role="dialog" aria-label="Gelen takas teklifi">
             <div className="panel-head">
               <h2 className="panel-title left">{fromName(name(open.fromId))} teklif</h2>
@@ -243,11 +244,11 @@ export function TradePanel({ game, me, act }: Props) {
               </button>
             </div>
           </section>
-        </div>
+        </ModalBackdrop>
       )}
 
       {open && open.fromId === me && (
-        <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && setOpenId(null)}>
+        <ModalBackdrop onClose={() => setOpenId(null)}>
           <section className="panel offer-modal" role="dialog" aria-label="Gönderdiğin takas teklifi">
             <div className="panel-head">
               <h2 className="panel-title left">{toName(name(open.toId))} teklifin</h2>
@@ -285,13 +286,13 @@ export function TradePanel({ game, me, act }: Props) {
               </button>
             </div>
           </section>
-        </div>
+        </ModalBackdrop>
       )}
 
       {canTrade && draft && (
-        <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && setDraft(null)}>
+        <ModalBackdrop onClose={() => setDraft(null)}>
           <Composer game={game} me={me} act={act} draft={draft} onClose={() => setDraft(null)} />
-        </div>
+        </ModalBackdrop>
       )}
 
       {mine.length > 0 && (

@@ -76,7 +76,8 @@ export interface Room {
 export const hostOf = (room: Room) => room.players.find((p) => !p.kicked) ?? null;
 
 export const MAX_ROOM_PLAYERS = 6;
-export const PLAYER_COLORS = ['#e63946', '#1d6fe0', '#2a9d4a', '#f4a300', '#a55bd1', '#00a5a8'];
+// Oyuncu renkleri grup şerit renklerinden (kahve, açık mavi, pembe, turuncu, kırmızı, sarı, yeşil, lacivert) ayrışacak şekilde seçildi.
+export const PLAYER_COLORS = ['#19e3c4', '#b26bff', '#b8f03a', '#ff7f66', '#e4e8f0', '#6f86ff'];
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // karışan harfler (0/O, 1/I) yok
 
 /** Oda ve oyuncu kayıtları. Şimdilik bellekte tutulur. */

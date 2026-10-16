@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { check, type ClientAction } from '../legal';
 import { money } from '../theme';
 import { Pawn } from './Pawn';
+import { ModalBackdrop } from './Modal';
 import { PropertyCard } from './PropertyCard';
 
 interface Props {
@@ -47,7 +48,7 @@ export function AuctionModal({ game, me, auctionEndsAt, act }: Props) {
   };
 
   return (
-    <div className="modal-backdrop auction-backdrop">
+    <ModalBackdrop className="auction-backdrop">
       <section className="auction" role="dialog" aria-label="Açık artırma">
         <p className="auction-kicker">Açık artırma{seller ? ` · satıcı ${seller.name}` : ''}</p>
         <h2 className="auction-title">{sq.name}</h2>
@@ -111,6 +112,6 @@ export function AuctionModal({ game, me, auctionEndsAt, act }: Props) {
           </div>
         </div>
       </section>
-    </div>
+    </ModalBackdrop>
   );
 }
