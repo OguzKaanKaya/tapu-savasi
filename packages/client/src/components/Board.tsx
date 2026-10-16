@@ -4,6 +4,7 @@ import { GROUP_COLORS, money } from '../theme';
 import { Buildings } from './Buildings';
 import { Pawn } from './Pawn';
 import { LogLine } from './LogLine';
+import { markBusy } from '../motion';
 
 /** Kare numarasından ızgara konumu (satır, sütun; 1 tabanlı). 0 sağ altta, saat yönünde ilerler. */
 function gridPos(i: number): { row: number; col: number } {
@@ -101,6 +102,13 @@ function useMoveAnimator(game: GameState) {
     if (fresh.length) {
       lastSeq.current = Math.max(...fresh.map((m) => m.seq));
       for (const m of fresh) queue.current.push({ playerId: m.playerId, to: m.to, kind: m.kind });
+      // Kuyruktaki tüm hareketlerin süresi: para animasyonu bundan sonra başlar
+      let ms = 0;
+      for (const m of fresh) {
+        if (m.kind === 'jump') ms += JUMP_MS + STEP_MS;
+        else ms += (((m.kind === 'back' ? m.from - m.to : m.to - m.from) + 40) % 40) * STEP_MS + STEP_MS;
+      }
+      markBusy(ms);
     }
   }, [game.moveSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 

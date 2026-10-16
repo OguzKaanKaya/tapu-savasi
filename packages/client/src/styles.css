@@ -655,3 +655,4 @@ h1 { letter-spacing: 0.01em; }
 .offer-modal { width: min(620px, 100%); }
 .offer-actions { justify-content: stretch; }
 .offer-actions button { flex: 1; }
+.trade-row .tr-actions { display: inline-flex; gap: 6px; }

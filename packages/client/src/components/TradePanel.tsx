@@ -183,9 +183,14 @@ export function TradePanel({ game, me, act }: Props) {
           <span className="tr-sum">
             verirsin: {shortBundle(t.give)} · istersin: {shortBundle(t.take)}
           </span>
-          <button type="button" className="secondary tiny" onClick={() => act({ type: 'trade-cancel', tradeId: t.id! })}>
-            Geri çek
-          </button>
+          <span className="tr-actions">
+            <button type="button" className="secondary tiny" onClick={() => setOpenId(t.id!)}>
+              Gör
+            </button>
+            <button type="button" className="secondary tiny" onClick={() => act({ type: 'trade-cancel', tradeId: t.id! })}>
+              Geri çek
+            </button>
+          </span>
         </div>
       ))}
       {others.length > 0 && <p className="muted small">Diğer oyuncular arasında {others.length} teklif bekliyor.</p>}
@@ -251,6 +256,49 @@ export function TradePanel({ game, me, act }: Props) {
               </button>
             </div>
             <p className="muted small center-text">Kapatırsan teklif durur, sonra Takaslar bölümünden açabilirsin.</p>
+          </section>
+        </div>
+      )}
+
+      {open && open.fromId === me && (
+        <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && setOpenId(null)}>
+          <section className="panel offer-modal" role="dialog" aria-label="Gönderdiğin takas teklifi">
+            <div className="panel-head">
+              <h2 className="panel-title left">{name(open.toId)} oyuncusuna gönderdiğin teklif</h2>
+              <button type="button" className="icon-btn" aria-label="Kapat" onClick={() => setOpenId(null)}>
+                ×
+              </button>
+            </div>
+            <div className="tv-sides">
+              <div className="tv-side">
+                <div className="tv-head">
+                  <b>Sen</b> verirsin
+                </div>
+                <BundleView b={open.give} giver={name(me)} receiver={name(open.toId)} />
+              </div>
+              <div className="tv-side">
+                <div className="tv-head">
+                  <b>{name(open.toId)}</b> sana verir
+                </div>
+                <BundleView b={open.take} giver={name(open.toId)} receiver={name(me)} />
+              </div>
+            </div>
+            <p className="muted small center-text">{name(open.toId)} cevap verene kadar teklif bekler.</p>
+            <div className="row offer-actions">
+              <button type="button" className="secondary" onClick={() => setOpenId(null)}>
+                Kapat
+              </button>
+              <button
+                type="button"
+                className="danger"
+                onClick={() => {
+                  act({ type: 'trade-cancel', tradeId: open.id! });
+                  setOpenId(null);
+                }}
+              >
+                Teklifi geri çek
+              </button>
+            </div>
           </section>
         </div>
       )}

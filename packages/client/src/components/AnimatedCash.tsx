@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import { busyLeft } from '../motion';
 import { money } from '../theme';
 
-const HOLD_MS = 650;
-const TWEEN_MS = 900;
+/** Toplam ~1.8 sn: önce fark rozeti görünür, sonra para akar (miktardan bağımsız). */
+const HOLD_MS = 700;
+const TWEEN_MS = 1100;
 
 /**
- * Para değişimi animasyonu: önce yanında +10 (yeşil) / -10 (kırmızı) görünür,
- * sonra fark azalırken para yavaşça yeni değere akar (+10 → +6 → +2, 1100 → 1106 → 1110).
+ * Para değişimi animasyonu (her türlü para değişiminde çalışır: kira, kart, maaş, satış, takas...).
+ * Piyon yürüyorsa önce yerine varması beklenir. Sonra yanında +10 (yeşil) / −10 (kırmızı)
+ * görünür ve fark azalırken para yavaşça yeni değere akar (+10 → +6 → +2, 1100 → 1106 → 1110).
  */
 export function AnimatedCash({ value }: { value: number }) {
   const [shown, setShown] = useState(value);
@@ -14,17 +17,23 @@ export function AnimatedCash({ value }: { value: number }) {
   const shownRef = useRef(value);
   const target = useRef(value);
   const raf = useRef(0);
-  const hold = useRef(0);
+  const timers = useRef<number[]>([]);
+
+  const clearAll = () => {
+    window.cancelAnimationFrame(raf.current);
+    for (const t of timers.current) window.clearTimeout(t);
+    timers.current = [];
+  };
+  const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
 
   useEffect(() => {
     if (value === target.current) return;
     target.current = value;
-    window.cancelAnimationFrame(raf.current);
-    window.clearTimeout(hold.current);
+    clearAll();
     const start = shownRef.current;
     const d = value - start;
-    setDelta(d);
-    hold.current = window.setTimeout(() => {
+
+    const tween = () => {
       const t0 = performance.now();
       const tick = (now: number) => {
         const k = Math.min(1, (now - t0) / TWEEN_MS);
@@ -36,16 +45,18 @@ export function AnimatedCash({ value }: { value: number }) {
         if (k < 1) raf.current = window.requestAnimationFrame(tick);
       };
       raf.current = window.requestAnimationFrame(tick);
-    }, HOLD_MS);
-  }, [value]);
+    };
 
-  useEffect(
-    () => () => {
-      window.cancelAnimationFrame(raf.current);
-      window.clearTimeout(hold.current);
-    },
-    [],
-  );
+    // Tahta aynı güncellemede piyon süresini bildirir; onu okumak için bir an bekle
+    later(() => {
+      later(() => {
+        setDelta(d);
+        later(tween, HOLD_MS);
+      }, busyLeft());
+    }, 0);
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => clearAll, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <span className="cash-anim">
