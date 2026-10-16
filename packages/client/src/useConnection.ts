@@ -18,6 +18,7 @@ export interface LobbySettings {
   passGoBonus: number;
   jailFine: number;
   auctionSeconds: number;
+  groupCards: boolean;
 }
 export interface ChatMessage {
   id: number;
@@ -31,6 +32,16 @@ export interface RoomState {
   players: RoomPlayer[];
   chat: ChatMessage[];
   settings: LobbySettings;
+  scores?: ScoreRow[];
+}
+
+export interface ScoreRow {
+  id: string;
+  name: string;
+  color: string;
+  pawn: string;
+  wins: number;
+  games: number;
 }
 
 type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string };

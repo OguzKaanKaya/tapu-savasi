@@ -216,7 +216,7 @@ describe('kalıcı kayıt', () => {
     expect(room.players.map((p) => p.name)).toEqual(['Ayşe', 'Can']);
     expect(room.players.every((p) => !p.connected)).toBe(true);
     expect(room.game!.phase).toBe(before.phase);
-    expect(room.game!.decks.chance.length).toBe(16); // deste sırası da kaydedildi
+    expect(room.game!.decks.chance.length).toBeGreaterThan(16); // deste sırası da kaydedildi
     await second.io.close();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -309,8 +309,8 @@ describe('lobi: piyon ve hazır', () => {
     const taken = await emit<{ ok: boolean }>(b.socket, 'room:pawn', { pawn: room.players[0]!.pawn });
     expect(taken.ok).toBe(false);
     expect((await emit<{ ok: boolean }>(b.socket, 'room:pawn', { pawn: 'rocket' })).ok).toBe(true);
-    expect((await emit<{ ok: boolean }>(b.socket, 'room:settings', { autoAuction: false, startingCash: 999, passGoBonus: 100, jailFine: 20, auctionSeconds: 8 })).ok).toBe(false);
-    expect((await emit<{ ok: boolean }>(a.socket, 'room:settings', { autoAuction: false, startingCash: 999, passGoBonus: 100, jailFine: 20, auctionSeconds: 8 })).ok).toBe(true);
+    expect((await emit<{ ok: boolean }>(b.socket, 'room:settings', { autoAuction: false, startingCash: 999, passGoBonus: 100, jailFine: 20, auctionSeconds: 8, groupCards: true })).ok).toBe(false);
+    expect((await emit<{ ok: boolean }>(a.socket, 'room:settings', { autoAuction: false, startingCash: 999, passGoBonus: 100, jailFine: 20, auctionSeconds: 8, groupCards: true })).ok).toBe(true);
     await emit(a.socket, 'room:ready', { ready: true });
     expect(room.game).toBeNull();
     await emit(b.socket, 'room:ready', { ready: true });
@@ -319,5 +319,47 @@ describe('lobi: piyon ve hazır', () => {
     expect(g.settings.startingCash).toBe(999);
     expect(g.settings.autoAuction).toBe(false);
     expect(g.players.find((p) => p.name === 'Can')!.pawn).toBe('rocket');
+  });
+});
+
+describe('sıra süresi', () => {
+  it('süre dolunca sıra sonraki oyuncuya geçer', async () => {
+    const a2 = createApp({ turnSeconds: 0.3 });
+    await new Promise<void>((r) => a2.httpServer.listen(0, r));
+    const u = `http://localhost:${(a2.httpServer.address() as AddressInfo).port}`;
+    const mk = async (name: string, token: string, code?: string) => {
+      const socket = connect(u, { transports: ['websocket'], forceNew: true });
+      sockets.push(socket);
+      let st: GameState | null = null;
+      socket.on('game:state', (p: { state: GameState }) => (st = p.state));
+      await emit(socket, 'room:join', { code, name, token });
+      return { socket, latest: () => st };
+    };
+    const a = await mk('Ayşe', 'token-ayse-timer1');
+    const code = a2.rooms.codes()[0]!;
+    const b = await mk('Can', 'token-can--timer2', code);
+    await emit(a.socket, 'game:start', { autoAuction: true });
+    for (let i = 0; i < 20 && a.latest()?.phase !== 'roll'; i++) {
+      for (const c of [a, b]) await emit(c.socket, 'game:action', { type: 'start-roll' });
+      await sleep(20);
+    }
+    const first = a.latest()!.currentPlayerId;
+    await waitFor(() => a.latest()!.currentPlayerId !== first, 4000);
+    expect(a.latest()!.log.some((l) => l.includes('süresi dolduğu için'))).toBe(true);
+    await a2.io.close();
+  });
+});
+
+describe('skor tablosu', () => {
+  it('biten oyun skor tablosuna bir kez yazılır', async () => {
+    const { a, b, code } = await twoPlayerGame();
+    await finishStartRolls(a, b);
+    await emit(a.socket, 'game:action', { type: 'declare-bankruptcy' });
+    await waitFor(() => a.latest()!.phase === 'finished');
+    const room = app.rooms.get(code)!;
+    expect(room.scores[b.id]).toMatchObject({ wins: 1, games: 1 });
+    expect(room.scores[a.id]).toMatchObject({ wins: 0, games: 1 });
+    await emit(b.socket, 'chat:send', { text: 'gg' }); // tekrar touch: ikinci kez sayılmamalı
+    expect(room.scores[b.id]!.games).toBe(1);
   });
 });

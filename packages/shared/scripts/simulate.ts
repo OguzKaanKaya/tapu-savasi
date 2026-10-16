@@ -120,6 +120,15 @@ function botStep(state: GameState, rng: Rng): GameState {
       if (cur.cash >= 300 && rng() < 0.5) return must({ type: 'jail-pay', playerId: cur.id });
       return must({ type: 'jail-roll', playerId: cur.id, dice: dice(rng) });
     }
+    case 'choose': {
+      const c = state.pendingChoice!;
+      const opt = c.options[Math.floor(rng() * c.options.length)]!;
+      return must(
+        c.kind === 'swap'
+          ? { type: 'choose', playerId: c.playerId, targetId: String(opt) }
+          : { type: 'choose', playerId: c.playerId, squareId: Number(opt) },
+      );
+    }
     case 'debt': {
       const debt = state.debts[0]!;
       const id = debt.debtorId;

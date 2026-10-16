@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { GameSummary } from '../components/GameSummary';
 import { ActionBar } from '../components/ActionBar';
 import { AuctionModal } from '../components/AuctionModal';
 import { Board } from '../components/Board';
@@ -22,6 +23,11 @@ export function GameScreen({ conn }: { conn: Connection }) {
   const [muted, setMutedState] = useState(isMuted);
   const [copied, setCopied] = useState(false);
   const [viewTrade, setViewTrade] = useState<number | null>(null);
+  const [summary, setSummary] = useState(false);
+  const finished = game?.phase === 'finished';
+  useEffect(() => {
+    if (finished) setSummary(true);
+  }, [finished]);
   const wide = useWide();
   useGameEffects(game, me);
   if (!room || !game) return null;
@@ -30,10 +36,17 @@ export function GameScreen({ conn }: { conn: Connection }) {
 
   const action = me ? <ActionBar game={game} me={me} auctionEndsAt={conn.auctionEndsAt} act={conn.act} /> : null;
   const newGame =
-    game.phase === 'finished' && room.hostId === me ? (
-      <button type="button" onClick={conn.resetRoom}>
-        Yeni oyun (herkes lobiye döner)
-      </button>
+    game.phase === 'finished' ? (
+      <div className="row wrap">
+        <button type="button" className="secondary" onClick={() => setSummary(true)}>
+          Oyun özeti
+        </button>
+        {room.hostId === me && (
+          <button type="button" onClick={conn.resetRoom}>
+            Yeni oyun (herkes lobiye döner)
+          </button>
+        )}
+      </div>
     ) : null;
 
   const share = (
@@ -81,6 +94,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
       {selected !== null && (
         <SquareDetail game={game} me={inGame ? me : null} squareId={selected} act={conn.act} onClose={() => setSelected(null)} />
       )}
+      {summary && finished && <GameSummary game={game} scores={room.scores ?? []} onClose={() => setSummary(false)} />}
       {viewTrade !== null && <TradeView game={game} id={viewTrade} onClose={() => setViewTrade(null)} />}
       {game.phase === 'auction' && game.auction && (
         <AuctionModal game={game} me={inGame ? me : null} auctionEndsAt={conn.auctionEndsAt} act={conn.act} />
@@ -115,6 +129,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
             selected={selected}
             onSelect={setSelected}
             onOpenTrade={setViewTrade}
+            turnEndsAt={conn.turnSkipEndsAt}
             stage={
               <>
                 {action}
@@ -131,7 +146,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
 
   return (
     <main className="gamepage narrow">
-      <Board game={game} me={me} selected={selected} onSelect={setSelected} onOpenTrade={setViewTrade} />
+      <Board game={game} me={me} selected={selected} onSelect={setSelected} onOpenTrade={setViewTrade} turnEndsAt={conn.turnSkipEndsAt} />
       <div className="stage-narrow">
         {action}
         {newGame}

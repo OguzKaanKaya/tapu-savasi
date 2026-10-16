@@ -32,7 +32,7 @@ export function PlayersPanel({ game, me, hostId, turnSkipEndsAt, onKick }: Props
       <h2 className="panel-title">Oyuncular</h2>
       {turnSkipEndsAt && current && !current.connected && game.phase !== 'start-roll' && (
         <p className="muted small">
-          <b>{current.name}</b> bağlantısı koptu. Dönmezse {seconds} sn sonra sıra geçecek.
+          <b>{current.name}</b> bağlantısı koptu. Dönmezse en geç {seconds} sn sonra sıra geçecek.
         </p>
       )}
       <ul className="players">

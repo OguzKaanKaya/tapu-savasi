@@ -21,7 +21,8 @@ export type ClientAction =
   | { type: 'trade-propose'; toId: string; give: TradeBundle; take: TradeBundle; settlesDebt: boolean }
   | { type: 'bid'; amount: number }
   | { type: 'build-house' | 'sell-house' | 'mortgage' | 'unmortgage'; squareId: number }
-  | { type: 'auction-start'; squareId: number; startBid?: number };
+  | { type: 'auction-start'; squareId: number; startBid?: number }
+  | { type: 'choose'; targetId?: string; squareId?: number };
 
 function toEngine(a: ClientAction, playerId: string): Action {
   switch (a.type) {
@@ -38,6 +39,8 @@ function toEngine(a: ClientAction, playerId: string): Action {
       return { type: a.type, playerId, squareId: a.squareId };
     case 'auction-start':
       return { type: 'auction-start', playerId, squareId: a.squareId, startBid: a.startBid };
+    case 'choose':
+      return { type: 'choose', playerId, targetId: a.targetId, squareId: a.squareId };
     case 'trade-propose':
       return { type: 'trade-propose', playerId, toId: a.toId, give: a.give, take: a.take, settlesDebt: a.settlesDebt };
     default:

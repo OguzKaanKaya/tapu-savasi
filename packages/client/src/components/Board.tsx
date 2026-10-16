@@ -47,6 +47,8 @@ interface Props {
   stage?: ReactNode;
   /** Günlükteki takasa tıklanınca */
   onOpenTrade?: (id: number) => void;
+  /** Sıra süresinin bittiği an (sunucudan) */
+  turnEndsAt?: number | null;
 }
 
 const STEP_MS = 140;
@@ -102,7 +104,7 @@ function useAnimatedPositions(players: Player[]): Record<string, number> {
   return pos;
 }
 
-export function Board({ game, me, selected, onSelect, stage, onOpenTrade }: Props) {
+export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEndsAt }: Props) {
   const shown = useAnimatedPositions(game.players);
   const playersBySquare = new Map<number, typeof game.players>();
   for (const p of game.players) {
@@ -164,13 +166,23 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade }: Prop
         );
       })}
       <div className="center">
-        <Dice game={game} stage={stage} onOpenTrade={onOpenTrade} />
+        <Dice game={game} stage={stage} onOpenTrade={onOpenTrade} turnEndsAt={turnEndsAt ?? null} />
       </div>
     </div>
   );
 }
 
-function Dice({ game, stage, onOpenTrade }: { game: GameState; stage?: ReactNode; onOpenTrade?: (id: number) => void }) {
+function Dice({
+  game,
+  stage,
+  onOpenTrade,
+  turnEndsAt,
+}: {
+  game: GameState;
+  stage?: ReactNode;
+  onOpenTrade?: (id: number) => void;
+  turnEndsAt: number | null;
+}) {
   // Tur geçince motor zarı temizler; son atılan zar ortada görünmeye devam etsin
   const lastDice = useRef<[number, number] | null>(game.dice);
   if (game.dice) lastDice.current = game.dice;
@@ -184,6 +196,7 @@ function Dice({ game, stage, onOpenTrade }: { game: GameState; stage?: ReactNode
       {current && game.phase !== 'finished' && game.phase !== 'start-roll' && (
         <div className="turn-info">
           Sıra <b style={{ color: current.color }}>{current.name}</b>
+        {turnEndsAt && <TurnClock endsAt={turnEndsAt} />}
         </div>
       )}
       {game.lastCard && (
@@ -257,5 +270,20 @@ function RollingDice({ dice, seq }: { dice: [number, number]; seq: number }) {
       <Die value={face[0]} rolling={rolling} />
       <Die value={face[1]} rolling={rolling} />
     </div>
+  );
+}
+
+/** Sıra süresi geri sayımı (2:30 → 0:00); son 20 saniyede kırmızı. */
+function TurnClock({ endsAt }: { endsAt: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(t);
+  }, []);
+  const left = Math.max(0, Math.ceil((endsAt - now) / 1000));
+  return (
+    <span className={`turn-clock${left <= 20 ? ' hot' : ''}`} title="Sıra süresi">
+      ⏱ {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+    </span>
   );
 }

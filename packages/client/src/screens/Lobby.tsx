@@ -4,6 +4,7 @@ import { Chat } from '../components/Chat';
 import { KickButton } from '../components/KickButton';
 import { LeaveButton } from '../components/LeaveButton';
 import { Pawn } from '../components/Pawn';
+import { ScoreTable } from '../components/GameSummary';
 import { copyInvite } from '../invite';
 import { money } from '../theme';
 import type { Connection, LobbySettings } from '../useConnection';
@@ -135,6 +136,15 @@ export function Lobby({ conn }: { conn: Connection }) {
           />
           Almayan arsa açık artırmaya çıksın (oyun başlayınca değişmez)
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.groupCards}
+            disabled={!isHost}
+            onChange={(e) => conn.setSettings({ ...s, groupCards: e.target.checked })}
+          />
+          Grup kartları da desteye girsin (13 eğlenceli ek kart)
+        </label>
         {isHost && values ? (
           <div className="settings-grid">
             {SETTING_FIELDS.map((f) => (
@@ -177,6 +187,13 @@ export function Lobby({ conn }: { conn: Connection }) {
             : `Herkes hazır olunca oyun kendiliğinden başlar (${readyCount}/${here.length} hazır).`}
         </p>
       </section>
+
+      {(room.scores?.length ?? 0) > 0 && (
+        <section className="panel">
+          <h2 className="panel-title left">Skor tablosu</h2>
+          <ScoreTable scores={room.scores!} />
+        </section>
+      )}
 
       <section className="panel tabs-panel lobby-chat">
         <h2 className="panel-title chat-title">Sohbet</h2>

@@ -20,6 +20,9 @@ Arkadaşlarınla telefon ve bilgisayardan linkle oynayacağın Türkiye illeri t
 - Günlük: borçlarda kime ödendiği yazar; takas satırları tıklanınca takasın ayrıntısı açılır.
 - Takas penceresi: renkli arsa kartları, kapitülasyon seçicisi, özet. Evler/otel tahtada simgeyle gösterilir.
 - Lobi: 10 piyon (şapka, uçak, araba, gemi, roket, taç, kedi, şemsiye, kupa, elmas), herkes farklı seçer; ayarları oda sahibi belirler; herkes "Hazırım" deyince oyun kendiliğinden başlar. Oyun bitince oda sahibi herkesi lobiye döndürür.
+- Grup kartları (lobide açılıp kapanır, varsayılan açık): Şans'a 7, Kasa'ya 6 ek kart; yeni mekanikler: yüzde ödeme, ileri git, en zengine git, tur bekle, yer değiştir (seçim), en zenginden al, en fakire öde, bedava ev (seçim), arsa başına para. Kartlar `packages/shared/src/cards.ts` içinde.
+- Sıra süresi: her tur 2.5 dk (`TURN_SECONDS`), açık artırmada durur; süre dolunca sıra geçer (borçta parası yetiyorsa otomatik öder).
+- Oyun sonu özeti: varlık grafiği (üzerine gelince değerler), ödüller, oyuncu istatistikleri; odanın skor tablosu (lobide ve özette).
 - Cila: piyonlar kare kare yürür, zar animasyonu, sesler (kapatılabilir), sıra sana gelince titreşim, kazanan ekranı ve sıralama, lobide oyun ayarları (başlangıç parası, maaş, hapis cezası, açık artırma süresi). Üst sıradaki arsa adları düz okunur.
 - Kopan oyuncu: sırası gelince 60 sn geri sayım (DISCONNECT_SECONDS), süre bitince sıra geçer. Oda sahibi oyuncu atabilir (oyunda iflas kuralıyla elenir).
 

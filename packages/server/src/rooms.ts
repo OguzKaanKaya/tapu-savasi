@@ -22,6 +22,7 @@ export interface LobbySettings {
   passGoBonus: number;
   jailFine: number;
   auctionSeconds: number;
+  groupCards: boolean;
 }
 
 export const DEFAULT_LOBBY_SETTINGS: LobbySettings = {
@@ -30,6 +31,7 @@ export const DEFAULT_LOBBY_SETTINGS: LobbySettings = {
   passGoBonus: 200,
   jailFine: 50,
   auctionSeconds: 10,
+  groupCards: true,
 };
 
 export interface ChatMessage {
@@ -45,6 +47,11 @@ export interface Room {
   chat: ChatMessage[];
   game: GameState | null;
   settings: LobbySettings;
+  /** Odada oynanan oyunların skor tablosu (oyuncu kimliğine göre) */
+  scores: Record<string, { name: string; color: string; pawn: string; wins: number; games: number }>;
+  /** Kaçıncı oyun; bitmiş oyun bir kez sayılsın diye */
+  gameNo: number;
+  recordedGameNo: number;
   /** Açık artırma geri sayımı */
   auctionTimer: ReturnType<typeof setTimeout> | null;
   auctionKey: string | null;
@@ -53,6 +60,12 @@ export interface Room {
   turnTimer: ReturnType<typeof setTimeout> | null;
   turnKey: string | null;
   turnEndsAt: number | null;
+  /** Sıra süresi: hangi turun süresi, ne zaman biter, duraklatıldıysa ne zaman */
+  turnNoSeen: number | null;
+  turnDeadline: number;
+  pausedAt: number | null;
+  /** Oyuncunun bağlantısı ne zamandır kopuk */
+  offlineSince: Record<string, number>;
   /** Son hareket zamanı (eski odaları silmek için). */
   lastActivity: number;
 }
@@ -61,7 +74,7 @@ export interface Room {
 export const hostOf = (room: Room) => room.players.find((p) => !p.kicked) ?? null;
 
 export const MAX_ROOM_PLAYERS = 6;
-export const PLAYER_COLORS = ['#e63946', '#1d6fe0', '#2a9d4a', '#f4a300', '#8e44ad', '#00a5a8'];
+export const PLAYER_COLORS = ['#e63946', '#1d6fe0', '#2a9d4a', '#f4a300', '#a55bd1', '#00a5a8'];
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // karışan harfler (0/O, 1/I) yok
 
 /** Oda ve oyuncu kayıtları. Şimdilik bellekte tutulur. */
@@ -88,12 +101,18 @@ export class RoomStore {
     chat: Room['chat'];
     game: Room['game'];
     settings?: LobbySettings;
+    scores?: Room['scores'];
+    gameNo?: number;
+    recordedGameNo?: number;
     savedAt: number;
   }): Room {
     const room: Room = {
       code: data.code,
       players: data.players.map((p, i) => ({ ...p, pawn: p.pawn ?? PAWNS[i % PAWNS.length]!, ready: false, connected: false })),
       settings: { ...DEFAULT_LOBBY_SETTINGS, ...data.settings },
+      scores: data.scores ?? {},
+      gameNo: data.gameNo ?? 0,
+      recordedGameNo: data.recordedGameNo ?? 0,
       chat: data.chat,
       game: data.game,
       auctionTimer: null,
@@ -102,6 +121,10 @@ export class RoomStore {
       turnTimer: null,
       turnKey: null,
       turnEndsAt: null,
+      turnNoSeen: null,
+      turnDeadline: 0,
+      pausedAt: null,
+      offlineSince: {},
       lastActivity: data.savedAt,
     };
     for (const gp of room.game?.players ?? []) gp.connected = false;
@@ -128,12 +151,19 @@ export class RoomStore {
       chat: [],
       game: null,
       settings: { ...DEFAULT_LOBBY_SETTINGS },
+      scores: {},
+      gameNo: 0,
+      recordedGameNo: 0,
       auctionTimer: null,
       auctionKey: null,
       auctionEndsAt: null,
       turnTimer: null,
       turnKey: null,
       turnEndsAt: null,
+      turnNoSeen: null,
+      turnDeadline: 0,
+      pausedAt: null,
+      offlineSince: {},
       lastActivity: Date.now(),
     };
     this.rooms.set(room.code, room);
@@ -146,6 +176,7 @@ export class RoomStore {
     if (!room) return { error: 'Oda bulunamadı' };
     let player = room.players.find((p) => p.id === playerId);
     if (player?.kicked) return { error: 'Bu odadan atıldın' };
+    delete room.offlineSince[playerId];
     if (player) {
       player.connected = true;
       // Oyun başladıktan sonra ad değişmez (oyun durumundaki ad ile tutarlı kalsın)
@@ -166,6 +197,7 @@ export class RoomStore {
     const player = room?.players.find((p) => p.id === playerId);
     if (!room || !player) return;
     player.connected = false;
+    room.offlineSince[playerId] = Date.now();
     setGameConnected(room, playerId, false);
   }
 

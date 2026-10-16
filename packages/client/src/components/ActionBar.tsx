@@ -174,6 +174,37 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
     case 'auction':
       // Açık artırma ayrı pencerede gösterilir (AuctionModal)
       return <div className="card"><p className="muted">Açık artırma sürüyor.</p></div>;
+    case 'choose': {
+      const c = game.pendingChoice;
+      if (!c) return null;
+      if (c.playerId !== me) {
+        return <div className="card"><p className="muted"><b>{current.name}</b> kart için seçim yapıyor.</p></div>;
+      }
+      return (
+        <div className="card">
+          <h2>{c.kind === 'swap' ? 'Kiminle yer değiştireceksin?' : 'Bedava ev hangi arsaya?'}</h2>
+          <div className="row wrap">
+            {c.options.map((o) => {
+              if (c.kind === 'swap') {
+                const p = game.players.find((x) => x.id === o)!;
+                return (
+                  <button key={String(o)} type="button" className="secondary" onClick={() => act({ type: 'choose', targetId: String(o) })}>
+                    {p.name} · {BOARD[p.position]!.name}
+                  </button>
+                );
+              }
+              const sq = BOARD[Number(o)]!;
+              const h = game.properties[Number(o)]?.houses ?? 0;
+              return (
+                <button key={String(o)} type="button" className="secondary" onClick={() => act({ type: 'choose', squareId: Number(o) })}>
+                  {sq.name} ({h === 4 ? 'otel olur' : `${h + 1}. ev`})
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
     case 'jail': {
       if (!mine) return <div className="card"><p className="muted"><b>{current.name}</b> hapiste.</p></div>;
       return (

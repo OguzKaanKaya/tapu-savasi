@@ -492,8 +492,12 @@ describe('Şans ve Kasa kartları', () => {
 
   it('desteler 16 kart, her biri bir kez', () => {
     const s = started();
-    expect([...s.decks.chance].sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i));
-    expect([...s.decks.chest].sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i));
+    // Grup kartları varsayılan açık: klasik 16 + grup kartları, her biri bir kez
+    expect([...s.decks.chance].sort((a, b) => a - b)).toEqual(CARDS.chance.map((_, i) => i));
+    expect([...s.decks.chest].sort((a, b) => a - b)).toEqual(CARDS.chest.map((_, i) => i));
+    const classic = createGame('T', 'a', players, { groupCards: false });
+    expect(classic.decks.chance.length).toBe(16);
+    expect(classic.decks.chest.length).toBe(16);
   });
 
   it('para alma ve verme kartları', () => {
@@ -501,7 +505,7 @@ describe('Şans ve Kasa kartları', () => {
     s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 1] }); // 5 → 7 Şans
     expect(cashOf(s, 'a')).toBe(1550);
     expect(s.lastCard?.deck).toBe('chance');
-    expect(s.decks.chance.length).toBe(16); // kart sona döndü
+    expect(s.decks.chance.length).toBe(CARDS.chance.length); // kart sona döndü
     expect(s.phase).toBe('roll'); // çift attı
   });
 
@@ -605,12 +609,12 @@ describe('Şans ve Kasa kartları', () => {
     let s = rig(at(started(), 'a', 0), 'chest', 'Hapisten Çık');
     s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 1] });
     expect(s.players[0]!.jailCards).toBe(1);
-    expect(s.decks.chest.length).toBe(15);
+    expect(s.decks.chest.length).toBe(CARDS.chest.length - 1);
     expect(s.jailCardOut.chest).toBe(true);
     s.players[0]!.inJail = true;
     s.phase = 'jail';
     s = ok(s, { type: 'jail-card', playerId: 'a' });
-    expect(s.decks.chest.length).toBe(16);
+    expect(s.decks.chest.length).toBe(CARDS.chest.length);
     expect(s.jailCardOut.chest).toBe(false);
   });
 });
@@ -904,5 +908,97 @@ describe('gönüllü iflas (borç yokken)', () => {
     s = ok(s, { type: 'declare-bankruptcy', playerId: 'a' });
     expect(s.phase).toBe('finished');
     expect(s.winnerId).toBe('b');
+  });
+});
+
+
+describe('grup kartları', () => {
+  function rig(s: GameState, deck: 'chance' | 'chest', text: string): GameState {
+    const idx = CARDS[deck].findIndex((c) => c.text.startsWith(text));
+    if (idx < 0) throw new Error('kart yok: ' + text);
+    s.decks[deck] = [idx, ...s.decks[deck].filter((i) => i !== idx)];
+    return s;
+  }
+  const at = (s: GameState, id: string, pos: number) => {
+    s.players.find((p) => p.id === id)!.position = pos;
+    return s;
+  };
+
+  it('kripto: paranın %10’u gider', () => {
+    let s = rig(at(started(), 'a', 0), 'chest', 'Kripto');
+    s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 1] }); // 2 Kasa
+    expect(cashOf(s, 'a')).toBe(1350);
+  });
+
+  it('taksi: 7 kare ileri', () => {
+    let s = rig(at(started(), 'a', 5), 'chance', 'Taksiye');
+    s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 1] }); // 7 → 14
+    expect(posOf(s, 'a')).toBe(14);
+  });
+
+  it('en zenginin yanına git', () => {
+    let s = rig(at(started(), 'a', 5), 'chance', 'Arkadaşın arabasıyla');
+    s.players[2]!.cash = 5000;
+    s.players[2]!.position = 25;
+    s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 1] });
+    expect(posOf(s, 'a')).toBe(25);
+  });
+
+  it('bir tur bekle: sırası gelince atlanır', () => {
+    let s = rig(at(started(), 'a', 5), 'chance', 'Sınav haftası');
+    s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 1] }); // çift olsa da tur biter
+    expect(s.phase).toBe('end-turn');
+    s = ok(s, { type: 'end-turn', playerId: 'a' });
+    s = ok(s, { type: 'roll', playerId: 'b', dice: [1, 2] });
+    s = pay(s);
+    if (s.phase === 'decision') s = ok(s, { type: 'buy', playerId: 'b' });
+    s = ok(s, { type: 'end-turn', playerId: 'b' });
+    expect(s.currentPlayerId).toBe('c');
+    s.players[2]!.position = 0;
+    s = ok(s, { type: 'roll', playerId: 'c', dice: [1, 3] });
+    s = ok(s, { type: 'end-turn', playerId: 'c' });
+    expect(s.currentPlayerId).toBe('b'); // a atlandı
+  });
+
+  it('yer değiştirme seçimi', () => {
+    let s = rig(at(started(), 'a', 5), 'chance', 'Kopya');
+    s.players[1]!.position = 30 - 30 + 21;
+    s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 1] });
+    expect(s.phase).toBe('choose');
+    expect(fails(s, { type: 'choose', playerId: 'b', targetId: 'c' })).toMatch(/senin değil/);
+    s = ok(s, { type: 'choose', playerId: 'a', targetId: 'b' });
+    expect(posOf(s, 'a')).toBe(21);
+    expect(posOf(s, 'b')).toBe(7);
+    expect(s.phase).toBe('roll'); // çift atmıştı
+  });
+
+  it('en zenginden al, en fakire öde', () => {
+    let s = rig(at(started(), 'a', 5), 'chance', 'Ortak hesaptan');
+    s.players[1]!.cash = 3000;
+    s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 1] });
+    expect(cashOf(s, 'a')).toBe(1600);
+    expect(cashOf(s, 'b')).toBe(2900);
+    let t = rig(at(started(), 'a', 5), 'chance', 'Gruba yeni üye');
+    t.players[2]!.cash = 10;
+    t = ok(t, { type: 'roll', playerId: 'a', dice: [1, 1] });
+    expect(cashOf(t, 'c')).toBe(110);
+  });
+
+  it('bedava ev ve arsa başına para', () => {
+    let s = started();
+    give(s, 'a', 1);
+    give(s, 'a', 3);
+    s = rig(at(s, 'a', 0), 'chest', 'Belediye');
+    s = ok(s, { type: 'roll', playerId: 'a', dice: [1, 1] });
+    expect(s.phase).toBe('choose');
+    s = ok(s, { type: 'choose', playerId: 'a', squareId: 3 });
+    expect(s.properties[3]!.houses).toBe(1);
+    expect(cashOf(s, 'a')).toBe(1500);
+    let t = started();
+    give(t, 'a', 1);
+    give(t, 'a', 6);
+    t = rig(at(t, 'a', 0), 'chest', 'Deprem');
+    t = ok(t, { type: 'roll', playerId: 'a', dice: [1, 1] });
+    expect(cashOf(t, 'a')).toBe(1530);
   });
 });

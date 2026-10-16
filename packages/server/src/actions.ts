@@ -53,6 +53,11 @@ export const clientActionSchema = z.union([
     settlesDebt: z.boolean(),
   }),
   z.object({
+    type: z.literal('choose'),
+    targetId: z.string().min(1).max(64).optional(),
+    squareId: z.number().int().min(0).max(39).optional(),
+  }),
+  z.object({
     type: z.literal('auction-start'),
     squareId: z.number().int().min(0).max(39),
     startBid: z.number().int().min(1).max(1_000_000).optional(),
@@ -105,6 +110,8 @@ export function toEngineAction(a: ClientAction, playerId: string, ctx: { doubles
       return { type: a.type, playerId, squareId: a.squareId };
     case 'auction-start':
       return { type: 'auction-start', playerId, squareId: a.squareId, startBid: a.startBid };
+    case 'choose':
+      return { type: 'choose', playerId, targetId: a.targetId, squareId: a.squareId };
     case 'trade-propose':
       return { type: 'trade-propose', playerId, toId: a.toId, give: a.give, take: a.take, settlesDebt: a.settlesDebt };
     default:

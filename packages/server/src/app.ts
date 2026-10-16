@@ -27,6 +27,7 @@ const settingsSchema = z.object({
   passGoBonus: z.number().int().min(0).max(10_000),
   jailFine: z.number().int().min(0).max(10_000),
   auctionSeconds: z.number().int().min(5).max(120),
+  groupCards: z.boolean(),
 });
 const startSchema = z.object({
   autoAuction: z.boolean(),
@@ -34,6 +35,7 @@ const startSchema = z.object({
   passGoBonus: z.number().int().min(0).max(10_000).optional(),
   jailFine: z.number().int().min(0).max(10_000).optional(),
   auctionSeconds: z.number().int().min(5).max(120).optional(),
+  groupCards: z.boolean().optional(),
 });
 
 type Ack = (r: unknown) => void;
@@ -49,6 +51,9 @@ const publicRoom = (room: Room) => ({
     .map((p) => ({ id: p.id, name: p.name, color: p.color, connected: p.connected, pawn: p.pawn, ready: p.ready })),
   settings: room.settings,
   chat: room.chat,
+  scores: Object.entries(room.scores)
+    .map(([id, s]) => ({ id, ...s }))
+    .sort((x, y) => y.wins - x.wins || y.games - x.games),
 });
 
 // Kart destesi sırası gizli kalır: istemciye boş gönderilir.
@@ -63,6 +68,8 @@ export interface AppOptions {
   dataDir?: string;
   /** Sıradaki oyuncunun bağlantısı koparsa sırası kaç saniye sonra geçer (varsayılan 60). */
   disconnectSeconds?: number;
+  /** Sıra süresi (varsayılan 150 sn = 2.5 dk) */
+  turnSeconds?: number;
 }
 
 export function createApp(options: AppOptions = {}): {
@@ -76,10 +83,25 @@ export function createApp(options: AppOptions = {}): {
   const io = new Server(httpServer, { cors: { origin: false } });
   const rooms = new RoomStore();
   const disconnectMs = (options.disconnectSeconds ?? Number(process.env.DISCONNECT_SECONDS ?? 60)) * 1000;
+  const turnMs = (options.turnSeconds ?? Number(process.env.TURN_SECONDS ?? 150)) * 1000;
   const store = options.dataDir ? new Persistence(options.dataDir) : null;
   /** Odayı hareketli işaretler ve diske yazdırır. */
   const touch = (room: Room) => {
     room.lastActivity = Date.now();
+    // Biten oyunu skor tablosuna bir kez yaz
+    const g = room.game;
+    if (g?.phase === 'finished' && room.recordedGameNo !== room.gameNo) {
+      room.recordedGameNo = room.gameNo;
+      for (const p of g.players) {
+        const s = (room.scores[p.id] ??= { name: p.name, color: p.color, pawn: p.pawn ?? 'hat', wins: 0, games: 0 });
+        s.name = p.name;
+        s.color = p.color;
+        s.pawn = p.pawn ?? s.pawn;
+        s.games += 1;
+        if (p.id === g.winnerId) s.wins += 1;
+      }
+      io.to(room.code).emit('room:state', publicRoom(room));
+    }
     store?.save(room);
   };
 
@@ -134,51 +156,83 @@ export function createApp(options: AppOptions = {}): {
    * sırası geçer (sıra belirlemede otomatik zar atılır). Odada kimse bağlı değilse işlemez.
    */
   function syncTurnTimer(room: Room) {
-    const game = room.game;
-    const anyOnline = room.players.some((p) => p.connected && !p.kicked);
-    const offline = (id: string) => room.players.find((p) => p.id === id)?.connected === false;
-    let key: string | null = null;
-    if (game && anyOnline) {
-      if (game.phase === 'start-roll') {
-        const group = game.startGroups.find((g) => g.length > 1) ?? [];
-        if (group.some((id) => game.startRolls[id] === undefined && offline(id))) key = `start-roll:${group.join(',')}`;
-      } else if (['roll', 'jail', 'end-turn', 'decision'].includes(game.phase) && offline(game.currentPlayerId)) {
-        key = `${game.currentPlayerId}:${game.phase}`;
-      }
-    }
-    if (!key) {
+    const g = room.game;
+    const now = Date.now();
+    const clear = () => {
       if (room.turnTimer) clearTimeout(room.turnTimer);
       room.turnTimer = null;
       room.turnKey = null;
       room.turnEndsAt = null;
-      return;
+    };
+    const anyOnline = room.players.some((p) => p.connected && !p.kicked);
+    const offline = (id: string) => room.players.find((p) => p.id === id)?.connected === false;
+    const offSince = (id: string) => room.offlineSince[id] ?? now;
+    if (!g || !anyOnline || g.phase === 'finished') return clear();
+
+    let ends: number | null = null;
+    let kind: 'start' | 'timeout' | 'offline' = 'timeout';
+    if (g.phase === 'start-roll') {
+      const group = g.startGroups.find((x) => x.length > 1) ?? [];
+      const off = group.filter((id) => g.startRolls[id] === undefined && offline(id));
+      if (off.length) {
+        ends = Math.min(...off.map((id) => offSince(id) + disconnectMs));
+        kind = 'start';
+      }
+    } else {
+      // Sıra süresi: her tur yeniden başlar, açık artırma sırasında durur
+      const tn = g.turnNo ?? 0;
+      if (room.turnNoSeen !== tn) {
+        room.turnNoSeen = tn;
+        room.turnDeadline = now + turnMs;
+        room.pausedAt = null;
+      }
+      const timed = ['roll', 'jail', 'end-turn', 'decision', 'choose', 'debt'].includes(g.phase);
+      if (!timed) {
+        if (room.pausedAt === null) room.pausedAt = now;
+        return clear();
+      }
+      if (room.pausedAt !== null) {
+        room.turnDeadline += now - room.pausedAt;
+        room.pausedAt = null;
+      }
+      ends = Math.max(room.turnDeadline, now + 2000);
+      if (offline(g.currentPlayerId)) {
+        const o = Math.max(offSince(g.currentPlayerId) + disconnectMs, now + 1000);
+        if (o < ends) {
+          ends = o;
+          kind = 'offline';
+        }
+      }
     }
+    if (ends === null) return clear();
+    const key = `${kind}:${ends}`;
     if (key === room.turnKey && room.turnTimer) return;
-    if (room.turnTimer) clearTimeout(room.turnTimer);
+    clear();
     room.turnKey = key;
-    room.turnEndsAt = Date.now() + disconnectMs;
+    room.turnEndsAt = ends;
     room.turnTimer = setTimeout(() => {
       room.turnTimer = null;
       room.turnKey = null;
-      room.turnEndsAt = null;
-      const g = room.game;
-      if (!g) return;
-      if (g.phase === 'start-roll') {
-        for (const id of g.startGroups.find((x) => x.length > 1) ?? []) {
+      const cur = room.game;
+      if (!cur) return;
+      if (kind === 'start') {
+        for (const id of cur.startGroups.find((x) => x.length > 1) ?? []) {
           if (offline(id) && room.game!.startRolls[id] === undefined) {
             const r = applyAction(room.game!, toEngineAction({ type: 'start-roll' }, id));
             if (r.ok) room.game = r.state;
           }
         }
       } else {
-        const r = applyAction(g, { type: 'skip-turn' });
+        const r = applyAction(cur, { type: 'skip-turn', reason: kind === 'offline' ? 'offline' : 'timeout' });
         if (r.ok) room.game = r.state;
+        // Bir şey değişmediyse (örn. borç ödenemiyor) yeni bir süre ver
+        if (!r.ok || (room.game?.turnNo ?? 0) === (cur.turnNo ?? 0)) room.turnDeadline = Date.now() + turnMs;
       }
       syncAuctionTimer(room);
       syncTurnTimer(room);
       touch(room);
       broadcastGame(room);
-    }, disconnectMs);
+    }, Math.max(0, ends - now));
     room.turnTimer.unref?.();
   }
 
@@ -188,6 +242,7 @@ export function createApp(options: AppOptions = {}): {
     const here = room.players.filter((p) => p.connected && !p.kicked);
     if (here.length < 2 || !here.every((p) => p.ready)) return;
     const host = hostOf(room);
+    room.gameNo += 1;
     room.game = createGame(
       room.code,
       host?.id ?? here[0]!.id,
@@ -268,6 +323,7 @@ export function createApp(options: AppOptions = {}): {
       const here = room.players.filter((p) => p.connected && !p.kicked);
       if (here.length < 2) return ack?.({ ok: false, error: 'En az 2 oyuncu gerekli' });
 
+      room.gameNo += 1;
       room.game = createGame(
         room.code,
         session.playerId,

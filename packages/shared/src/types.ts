@@ -7,6 +7,7 @@ export type Phase =
   | 'jail' // hapisteki oyuncunun seçimi
   | 'debt' // borç için varlık sat, ipotek et
   | 'end-turn' // ev yap, turu bitir
+  | 'choose' // kart bir seçim istiyor (yer değiştir / bedava ev)
   | 'finished';
 
 export interface Settings {
@@ -18,6 +19,8 @@ export interface Settings {
   /** 0.10 = %10 */
   mortgageInterest: number;
   auctionSeconds: number;
+  /** Arkadaş grubuna özel ek Şans/Kasa kartları */
+  groupCards: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -27,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   jailFine: 50,
   mortgageInterest: 0.1,
   auctionSeconds: 10,
+  groupCards: true,
 };
 
 import type { ColorGroup } from './board';
@@ -74,6 +78,18 @@ export interface Trade {
   take: TradeBundle;
   /** Borç fazında: kabul edilirse kiranın ödenmiş sayılması için teklif. */
   settlesDebt: boolean;
+}
+
+export interface PlayerStats {
+  rentPaid: number;
+  rentReceived: number;
+  doubles: number;
+  jailed: number;
+  bought: number;
+  cards: number;
+  passedGo: number;
+  maxWorth: number;
+  trades: number;
 }
 
 export interface TradeRecord extends Trade {
@@ -163,6 +179,16 @@ export interface GameState {
   /** Teklif edilen takasların kaydı (günlükten tıklanınca gösterilir). */
   tradeHistory?: TradeRecord[];
   nextTradeId?: number;
+  /** Kartın istediği seçim (faz 'choose'). */
+  pendingChoice?: { kind: 'swap' | 'freeHouse'; playerId: string; options: (string | number)[] } | null;
+  /** Oyuncunun atlayacağı tur sayısı ("bir tur bekle" kartı). */
+  skipTurns?: Record<string, number>;
+  /** Her tur başında artar (sıra süresi için). */
+  turnNo?: number;
+  /** Oyun sonu istatistikleri */
+  stats?: Record<string, PlayerStats>;
+  /** Tur tur oyuncu varlıkları (grafik için). */
+  history?: { turn: number; w: Record<string, number> }[];
   /** Her zar atışında artar (arayüz zar animasyonu için). */
   rollSeq: number;
   /** Elenme sırası (ilk elenen başta). */
@@ -184,7 +210,7 @@ export type Action =
   | { type: 'bid'; playerId: string; amount: number }
   | { type: 'auction-end' }
   /** Sadece sunucu: bağlantısı kopuk oyuncunun sırasını geçirir. */
-  | { type: 'skip-turn' }
+  | { type: 'skip-turn'; reason?: 'offline' | 'timeout' }
   /** Sadece sunucu: oda sahibinin attığı oyuncuyu iflas ettirir. */
   | { type: 'kick'; targetId: string }
   | { type: 'auction-start'; playerId: string; squareId: number; startBid?: number }
@@ -208,6 +234,7 @@ export type Action =
     }
   | { type: 'trade-accept'; playerId: string }
   | { type: 'trade-reject'; playerId: string }
-  | { type: 'trade-cancel'; playerId: string };
+  | { type: 'trade-cancel'; playerId: string }
+  | { type: 'choose'; playerId: string; targetId?: string; squareId?: number };
 
 export type ApplyResult = { ok: true; state: GameState } | { ok: false; error: string };
