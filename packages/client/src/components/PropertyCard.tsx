@@ -1,6 +1,7 @@
 import { BOARD, mortgageValue, ownsFullGroup, isOwnable, type GameState } from '@monopoly/shared';
 import { capFor, usesText } from '../capText';
 import { GROUP_COLORS, money } from '../theme';
+import { CityImage, imageDirFor } from './CityImage';
 
 const KIND_COLOR = { station: '#8e9ab3', utility: '#4fb8d4' } as const;
 const KIND_ICON: Partial<Record<string, string>> = {
@@ -52,7 +53,8 @@ export function PropertyCard({ game, squareId, me }: { game: GameState; squareId
   };
 
   return (
-    <div className="pcard" style={{ ['--pc' as string]: color }}>
+    <div className={`pcard${imageDirFor(sq.kind) ? ' has-city' : ''}`} style={{ ['--pc' as string]: color }}>
+      {imageDirFor(sq.kind) && <CityImage name={sq.name} dir={imageDirFor(sq.kind)!} />}
       <div className="pcard-head">
         {KIND_ICON[sq.kind] && <span className="pcard-icon">{KIND_ICON[sq.kind]}</span>}
         <h3>{sq.name}</h3>

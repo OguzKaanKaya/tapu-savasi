@@ -720,8 +720,9 @@ h1 { letter-spacing: 0.01em; }
 /* Kare içi oranlar tek yerden: şerit (iç kenar), ad (orta), fiyat (dış kenar).
    face'in yerel altı tahtanın dışıdır (sol/sağ döndürülmüş); üst sıra döndürülmediği için ters dizilir. */
 .rb .sq {
-  --band: 28%;
-  --band-built: 37%;
+  /* masaüstünde 24px; telefonda kare küçük olduğu için oranla sınırlı */
+  --band: min(24px, 30%);
+  --band-built: min(31px, 38%);
   --name: 1fr;
   --price: 30%;
   --band-now: var(--band);
@@ -1124,17 +1125,169 @@ h1 { letter-spacing: 0.01em; }
 .gamepage .rb .sq.owned,
 .gamepage .rb .sq.owned:hover {
   background: color-mix(in srgb, var(--own) 28%, var(--sq-glass));
-  box-shadow: inset 0 0 0 2px var(--own), 0 0 max(0.9cqw, 6px) color-mix(in srgb, var(--own) 55%, transparent);
+  box-shadow: 0 0 max(1.1cqw, 7px) color-mix(in srgb, var(--own) 62%, transparent);
 }
+/* Sahip çerçevesi şehir resminin ve şeritlerin üstünde ayrı katman (iç gölge resmin altında kalıyordu). */
+.rb .sq.owned::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 max(0.28cqw, 2.5px) var(--own), inset 0 0 max(0.6cqw, 4px) color-mix(in srgb, var(--own) 45%, transparent);
+}
+.rb .sq.owned.mine::after {
+  box-shadow:
+    inset 0 0 0 max(0.28cqw, 2.5px) var(--own),
+    inset 0 0 0 calc(max(0.28cqw, 2.5px) + 1px) rgba(255, 255, 255, 0.6),
+    inset 0 0 max(0.8cqw, 5px) color-mix(in srgb, var(--own) 50%, transparent);
+}
+.rb .sq.owned.mortgaged::after { opacity: 0.6; }
 .gamepage .rb .sq.owned:hover { background: color-mix(in srgb, var(--own) 36%, var(--sq-glass)); }
 /* kendi arsalarım: çift çerçeve + iç parlama */
 .gamepage .rb .sq.owned.mine,
 .gamepage .rb .sq.owned.mine:hover {
-  box-shadow:
-    inset 0 0 0 2px var(--own),
-    inset 0 0 0 3.5px rgba(255, 255, 255, 0.75),
-    inset 0 0 max(1.2cqw, 8px) color-mix(in srgb, var(--own) 55%, transparent),
-    0 0 max(1.2cqw, 8px) color-mix(in srgb, var(--own) 70%, transparent);
+  box-shadow: 0 0 max(1.3cqw, 8px) color-mix(in srgb, var(--own) 72%, transparent);
+}
+
+/* =================== Şehir resimleri (sadece arsalar) =================== */
+/* Resim karenin en altında; şerit, sahip şeridi ve yazılar üstünde. Yüklenene kadar görünmez. */
+.rb { --city-blur: 1px; }
+.rb .city {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+.rb .city.loaded { opacity: 1; }
+.rb .city img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(var(--city-blur)) saturate(1.1);
+  transform: scale(1.08); /* blur kenarda boşluk bırakmasın */
+}
+/* koyu katman; sahipli karede sahibin tonu da bu katmana biner */
+.rb .city::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 6, 26, 0.42), rgba(10, 6, 26, 0.6));
+}
+.rb .sq.owned .city::after {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--own) 30%, rgba(10, 6, 26, 0.45)), color-mix(in srgb, var(--own) 22%, rgba(10, 6, 26, 0.62)));
+}
+.rb .sq.mortgaged .city img { filter: blur(var(--city-blur)) grayscale(1); opacity: 0.45; }
+/* resimli karede ad için daha güçlü gölge */
+.rb .sq:has(.city.loaded) .sq-name {
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.5);
+}
+@media (max-width: 760px) {
+  /* telefonda blur yok, katman biraz koyu */
+  .rb .city img { filter: saturate(1.05); transform: none; }
+  .rb .city::after { background: rgba(10, 6, 26, 0.55); }
+  .rb .sq.mortgaged .city img { filter: grayscale(1); }
+}
+
+/* Arsa kartında şehir resmi: kartın tamamını kaplar, yazılar okunsun diye koyu katman. */
+.pcard.has-city { position: relative; isolation: isolate; }
+.pcard.has-city > :not(.city) { position: relative; z-index: 1; }
+.pcard .city {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+.pcard .city.loaded { opacity: 1; }
+.pcard .city img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pcard .city::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--pc) 35%, rgba(10, 6, 26, 0.35)) 0%, rgba(10, 6, 26, 0.55) 30%, rgba(10, 6, 26, 0.82) 100%);
+}
+.pcard.has-city:has(.city.loaded) .pcard-head h3,
+.pcard.has-city:has(.city.loaded) .pcard-table,
+.pcard.has-city:has(.city.loaded) .pcard-foot { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
+.pcard.has-city:has(.city.loaded) .pcard-owner,
+.pcard.has-city:has(.city.loaded) .pcard-foot small { color: #e4defa; }
+
+/* =================== Hapis köşesi: hücre + L şeklinde ziyaretçi yazısı =================== */
+/* --cell: hücre boyutu, --vg: kenar ve hücre ile şeritler arası boşluk */
+.rb .sq-jail { --cell: 65%; --vg: clamp(3px, 0.35cqw, 4px); }
+.rb .jail-cell {
+  position: absolute;
+  top: var(--vg);
+  right: var(--vg);
+  width: calc(var(--cell) - var(--vg));
+  height: calc(var(--cell) - var(--vg));
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: max(0.35cqw, 2px);
+  border: max(0.15cqw, 1px) solid rgba(255, 207, 92, 0.85);
+  border-radius: max(1cqw, 6px);
+  background: rgba(12, 8, 28, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 max(1cqw, 6px) rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.rb .jail-cell .ico { width: max(3.6cqw, 14px); height: max(3.6cqw, 14px); }
+.rb .jail-cell .sq-name {
+  --len: 6;
+  font-size: max(1.3cqw, 7px);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ffcf5c;
+  margin: 0;
+}
+/* Ziyaretçi şeritleri: alt şerit hücrenin altında yatay, sol şerit hücrenin solunda aşağıdan yukarı.
+   Sol-alt köşe cebi boş kalır, yazılar çakışmaz. */
+.rb .visit-label {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  color: #f3efff;
+  font-family: 'Barlow Semi Condensed', 'Rubik', sans-serif;
+  font-weight: 800;
+  font-size: max(1.15cqw, 6.5px);
+  line-height: 1;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.rb .visit-bottom {
+  left: calc(100% - var(--cell));
+  right: var(--vg);
+  bottom: var(--vg);
+  height: calc(100% - var(--cell) - 2 * var(--vg));
+}
+.rb .visit-left {
+  left: var(--vg);
+  top: var(--vg);
+  width: calc(100% - var(--cell) - 2 * var(--vg));
+  height: calc(var(--cell) - var(--vg));
+}
+.rb .visit-left .vt { writing-mode: vertical-rl; transform: rotate(180deg); }
+.rb .visit-label .short { display: none; }
+/* telefonda yer dar: kısa yazı ve daha dar harf aralığı */
+@media (max-width: 760px) {
+  .rb .visit-label { letter-spacing: 0.06em; }
+  .rb .visit-label .full { display: none; }
+  .rb .visit-label .short { display: inline; }
 }
 
 /* Oyuncular panelinde seçilen oyuncunun mülkleri: diğer kareler gri */

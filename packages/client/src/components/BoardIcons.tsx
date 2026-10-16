@@ -91,11 +91,16 @@ export function SquareIcon({ sq }: { sq: Square }) {
     case 'gotojail':
       return (
         <svg className="ico ico-gotojail" viewBox="0 0 24 24" aria-hidden="true">
-          {/* Kafatası — "hapse git" temasında belirgin */}
-          <path d="M12 2.5c-4.6 0-8 3.1-8 7.4 0 2.3 1.1 4.2 2.7 5.5v2.1c0 0.8.7 1.5 1.5 1.5h0.8v1.4c0 0.3.3.6.6.6h1.4v-2h2v2h1.4c0.3 0 0.6-0.3 0.6-0.6V19h0.8c0.8 0 1.5-0.7 1.5-1.5v-2.1C18.9 14.1 20 12.2 20 9.9c0-4.3-3.4-7.4-8-7.4z" fill="#ff6b70" />
-          <circle cx="9" cy="10.3" r="1.9" fill="#0e0a1f" />
-          <circle cx="15" cy="10.3" r="1.9" fill="#0e0a1f" />
-          <path d="M11 14.3h2v2.3h-2z" fill="#0e0a1f" />
+          {/* Hapis kafesiyle aynı çizgi dili, mercan renkte; soldan kafese giren ok = hapse gönder */}
+          <rect x="6" y="3" width="16" height="18.5" rx="1.6" fill="#1c1838" />
+          <rect x="7.3" y="4.4" width="13.4" height="15.7" rx="0.6" fill="#2a2449" />
+          {[9.6, 12.8, 16.0, 19.2].map((x) => (
+            <path key={x} d={`M${x} 4.4v15.7`} stroke="#ff6b6b" strokeWidth="1.6" strokeLinecap="round" />
+          ))}
+          <path d="M7.3 11.2h13.4" stroke="#ff6b6b" strokeWidth="1.2" opacity="0.7" />
+          {/* ok: koyu kontur + beyaz çizgi, küçük ekranda da seçilsin */}
+          <path d="M1.6 7.2h8.2m0 0-2.6-2.6m2.6 2.6-2.6 2.6" fill="none" stroke="#0e0a1f" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M1.6 7.2h8.2m0 0-2.6-2.6m2.6 2.6-2.6 2.6" fill="none" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
     default:

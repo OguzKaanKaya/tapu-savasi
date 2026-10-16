@@ -33,6 +33,19 @@ export function squareColor(id: number): string {
   return '#5b4fa0';
 }
 
+const TR_ASCII: Record<string, string> = { ı: 'i', i: 'i', ş: 's', ğ: 'g', ü: 'u', ö: 'o', ç: 'c', â: 'a', î: 'i', û: 'u' };
+
+/** Şehir adı -> resim dosya adı (uzantısız): "Kahramanmaraş" -> "kahramanmaras" (küçük harf, Türkçe karaktersiz, boşluk/noktalama yok). */
+export function cityImageName(name: string): string {
+  return name
+    .toLocaleLowerCase('tr')
+    .replace(/[ışğüöçâîû]/g, (c) => TR_ASCII[c] ?? c)
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/** Şehir resmi için sırayla denenen uzantılar. */
+export const CITY_IMAGE_EXTS = ['jpg', 'webp'] as const;
+
 /** "Kırmızı grup" / "İstasyon" / "Şirket" */
 export function groupLabel(id: number): string {
   const sq = BOARD[id]!;

@@ -2,6 +2,7 @@ import { BOARD, type GameState, type Player, type Square } from '@monopoly/share
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GROUP_COLORS, money, squareColor } from '../theme';
 import { Buildings } from './Buildings';
+import { CityImage, imageDirFor } from './CityImage';
 import { SquareIcon } from './BoardIcons';
 import { Pawn } from './Pawn';
 import { LogLine } from './LogLine';
@@ -74,6 +75,20 @@ function centerOf(pos: number): { x: number; y: number } {
   const r = track(row);
   return { x: ((c.start + c.size / 2) / 12.4) * 100, y: ((r.start + r.size / 2) / 12.4) * 100 };
 }
+
+/** Hapis köşesi (sol alt; x 0–1.7, y 10.7–12.4). Hücre iç tarafta, ziyaret alanı sol ve alt kenarda L şeklinde. */
+const JAIL_SQ = 10;
+/** Ziyaret şeridinin kalınlığı (ızgara birimi); CSS'teki .jail-cell yüzdesiyle aynı (0.6 / 1.7 ≈ %35). */
+const VISIT_W = 0.6;
+const unit = (x: number, y: number) => ({ x: (x / 12.4) * 100, y: (y / 12.4) * 100 });
+const JAIL_CELL = unit(VISIT_W + (1.7 - VISIT_W) / 2, 10.7 + (1.7 - VISIT_W) / 2);
+const VISIT_SPOTS = [
+  unit(VISIT_W / 2, 12.4 - VISIT_W / 2),
+  unit(0.88, 12.4 - VISIT_W / 2),
+  unit(1.4, 12.4 - VISIT_W / 2),
+  unit(VISIT_W / 2, 11.58),
+  unit(VISIT_W / 2, 11.05),
+];
 
 /** Aynı karedeki piyonları biraz yana açar (cqw). */
 const SPREAD: [number, number][][] = [
@@ -227,6 +242,7 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
             onClick={() => onSelect(sq.id)}
             aria-label={`${sq.name}${ownerP ? `, sahibi ${ownerP.name}` : ''}`}
           >
+            {imageDirFor(sq.kind) && <CityImage name={sq.name} dir={imageDirFor(sq.kind)!} />}
             {sq.kind === 'property' && (
               <span
                 className={`strip${prop && prop.houses > 0 ? ' built' : ''}`}
@@ -236,6 +252,23 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
               </span>
             )}
             {owner && <span className="own-band" aria-hidden="true" />}
+            {sq.kind === 'jail' ? (
+              <>
+                {/* Sağ üstte hücre; altında ve solunda L şeklinde ziyaretçi yazısı */}
+                <span className="jail-cell">
+                  <SquareIcon sq={sq} />
+                  <span className="sq-name">HAPİS</span>
+                </span>
+                {(['visit-bottom', 'visit-left'] as const).map((k) => (
+                  <span key={k} className={`visit-label ${k}`}>
+                    <span className="vt">
+                      <span className="full">ZİYARETÇİ</span>
+                      <span className="short">ZİYARET</span>
+                    </span>
+                  </span>
+                ))}
+              </>
+            ) : (
             <span className="face">
               <span className="mid">
                 {sq.kind !== 'property' && <SquareIcon sq={sq} />}
@@ -252,14 +285,27 @@ export function Board({ game, me, selected, onSelect, stage, onOpenTrade, turnEn
                 </span>
               )}
             </span>
+            )}
           </button>
         );
       })}
       <div className="token-layer" aria-hidden="true">
         {[...playersBySquare.entries()].flatMap(([pos, list]) =>
           list.map((p, i) => {
-            const c = centerOf(pos);
-            const [dx, dy] = (SPREAD[Math.min(list.length, 6) - 1] ?? SPREAD[0]!)[i] ?? [0, 0];
+            let c = centerOf(pos);
+            let [dx, dy] = (SPREAD[Math.min(list.length, 6) - 1] ?? SPREAD[0]!)[i] ?? [0, 0];
+            if (pos === JAIL_SQ) {
+              // Hapisteki piyon hücreye, ziyaretçi dış kenardaki ziyaret alanına
+              const group = list.filter((x) => x.inJail === p.inJail);
+              const k = group.indexOf(p);
+              if (p.inJail) {
+                c = JAIL_CELL;
+                [dx, dy] = (SPREAD[Math.min(group.length, 6) - 1] ?? SPREAD[0]!)[k] ?? [0, 0];
+              } else {
+                c = VISIT_SPOTS[k % VISIT_SPOTS.length]!;
+                [dx, dy] = k >= VISIT_SPOTS.length ? [0.8, -0.8] : [0, 0];
+              }
+            }
             const classes = ['piece', p.id === game.currentPlayerId ? 'active' : '', flying[p.id] ? 'flying' : '', p.id === me ? 'mine' : '']
               .filter(Boolean)
               .join(' ');
