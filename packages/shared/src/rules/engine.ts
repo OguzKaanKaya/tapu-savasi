@@ -89,7 +89,7 @@ export function createGame(
     rollSeq: 0,
     eliminated: [],
     winnerId: null,
-    log: ['Oyun kuruldu. Sıra belirlemek için herkes zar atsın.'],
+    log: [],
     version: 0,
   };
 }

@@ -13,7 +13,6 @@ import { SquareDetail } from '../components/SquareDetail';
 import { TradePanel, TradeView } from '../components/TradePanel';
 import { copyInvite } from '../invite';
 import { isMuted, setMuted, sfx } from '../sound';
-import { money } from '../theme';
 import type { Connection } from '../useConnection';
 import { useGameEffects } from '../useGameEffects';
 import { useWide } from '../useWide';
@@ -23,6 +22,7 @@ export function GameScreen({ conn }: { conn: Connection }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [muted, setMutedState] = useState(isMuted);
   const [copied, setCopied] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
   const [viewTrade, setViewTrade] = useState<number | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [summary, setSummary] = useState(false);
@@ -56,7 +56,6 @@ export function GameScreen({ conn }: { conn: Connection }) {
   useGameEffects(game, me);
   if (!room || !game) return null;
   const inGame = !!me && game.players.some((p) => p.id === me);
-  const link = `${location.origin}/?oda=${room.code}`;
 
   const action = me ? <ActionBar game={game} me={me} auctionEndsAt={conn.auctionEndsAt} act={conn.act} /> : null;
   const newGame =
@@ -90,26 +89,32 @@ export function GameScreen({ conn }: { conn: Connection }) {
           {muted ? 'Ses kapalı' : 'Ses açık'}
         </button>
       </div>
-      <h2 className="panel-title">Oyunu paylaş</h2>
-      <div className="share-row">
-        <input readOnly value={link} aria-label="Davet linki" onFocus={(e) => e.currentTarget.select()} />
+      <div className="share-row2">
         <button
           type="button"
-          className="secondary"
+          className={`share-invite${copied ? ' done' : ''}`}
           onClick={() => {
             void copyInvite(room.code);
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1500);
           }}
         >
-          {copied ? 'Kopyalandı' : 'Kopyala'}
+          {copied ? 'Kopyalandı ✓' : 'Davet linkini kopyala'}
+        </button>
+        <button
+          type="button"
+          className="code-pill"
+          title="Oda kodunu kopyala"
+          onClick={() => {
+            void navigator.clipboard?.writeText(room.code).catch(() => undefined);
+            setCodeCopied(true);
+            window.setTimeout(() => setCodeCopied(false), 1500);
+          }}
+        >
+          {codeCopied ? '✓' : room.code}
         </button>
       </div>
-      <p className="muted small settings-line">
-        Oda <b>{room.code}</b> · Başlangıç {money(game.settings.startingCash)} · Maaş {money(game.settings.passGoBonus)} · Açık
-        artırma {game.settings.autoAuction ? 'açık' : 'kapalı'}
-        {!inGame && ' · İzleyicisin'}
-      </p>
+      {!inGame && <p className="muted small center-text">İzleyicisin</p>}
     </section>
   );
 
@@ -148,13 +153,14 @@ export function GameScreen({ conn }: { conn: Connection }) {
         focusId={focusId}
         onFocus={setFocusId}
       />
+      {me && inGame && <TradePanel game={game} me={me} act={conn.act} />}
+      {me && inGame && <MyProperties game={game} me={me} onSelect={setSelected} />}
+      {/* İflas et: panelin en altında, diğer butonlardan uzakta */}
       {me && inGame && (
         <div className="resign-row">
           <ResignButton game={game} me={me} act={conn.act} />
         </div>
       )}
-      {me && inGame && <TradePanel game={game} me={me} act={conn.act} />}
-      {me && inGame && <MyProperties game={game} me={me} onSelect={setSelected} />}
     </>
   );
 

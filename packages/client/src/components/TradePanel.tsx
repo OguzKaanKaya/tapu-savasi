@@ -145,18 +145,18 @@ export function TradePanel({ game, me, act }: Props) {
 
   const open = trades.find((t) => t.id === openId) ?? null;
 
+  const empty = trades.length === 0 && mine.length === 0;
   return (
-    <section className="panel">
+    <section className={`panel${empty ? ' panel-compact' : ''}`}>
       <div className="panel-head">
-        <h2 className="panel-title left">Takaslar</h2>
+        {/* Boşken tek satır: "Takas yok" + teklif butonu */}
+        <h2 className={`panel-title left${empty ? ' muted-title' : ''}`}>{empty ? 'Takas yok' : 'Takaslar'}</h2>
         {canTrade && (
           <button type="button" className="small-btn" onClick={() => setDraft({})}>
             + Teklif
           </button>
         )}
       </div>
-
-      {trades.length === 0 && <p className="empty">Takas yok</p>}
 
             {incoming.map((t) => (
         <button key={t.id} type="button" className="trade-row incoming" onClick={() => setOpenId(t.id!)}>

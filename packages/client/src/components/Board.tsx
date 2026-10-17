@@ -410,24 +410,11 @@ function Dice({
   }, [game.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const cardOpen = !!game.lastCard && revealed === cardSeq.current;
   return (
-    <div className="center-inner cz">
+    <div className={`center-inner cz${startRoll ? ' cz-start' : ''}`}>
       {/* 1. Sıra başlığı */}
       <div className="cz-turn">
         {startRoll ? (
-          <div className="start-rolls">
-            <b>Kim başlayacak?</b>
-            {(game.startGroups.find((g) => g.length > 1) ?? []).map((id) => {
-              const p = game.players.find((x) => x.id === id);
-              const v = game.startRolls[id];
-              return (
-                <span key={id} className={id === game.lastRollBy ? 'sr last' : 'sr'} style={{ ['--pc' as string]: p?.color }}>
-                  <i className="dot" style={{ background: p?.color }} />
-                  {p?.name}
-                  <b>{v ?? '…'}</b>
-                </span>
-              );
-            })}
-          </div>
+          <b className="start-title">Kim başlayacak?</b>
         ) : (
           current &&
           game.phase !== 'finished' && (
@@ -452,6 +439,23 @@ function Dice({
           </span>
         )}
       </div>
+
+      {/* Sıra belirleme: zarların hemen altında oyuncu hapları */}
+      {startRoll && (
+        <div className="start-rolls">
+          {(game.startGroups.find((g) => g.length > 1) ?? []).map((id) => {
+            const p = game.players.find((x) => x.id === id);
+            const v = game.startRolls[id];
+            return (
+              <span key={id} className={id === game.lastRollBy ? 'sr last' : 'sr'} style={{ ['--pc' as string]: p?.color }}>
+                <i className="dot" style={{ background: p?.color }} />
+                {p?.name}
+                <b>{v ?? '…'}</b>
+              </span>
+            );
+          })}
+        </div>
+      )}
 
       {/* 3. Kart alanı: sadece kart gelince yumuşakça açılır, kapanırken son kart içeride kalır */}
       <div className={`cz-card${cardOpen ? ' open' : ''}`} aria-hidden={!cardOpen}>

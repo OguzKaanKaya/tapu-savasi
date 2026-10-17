@@ -54,10 +54,38 @@ export function PlayersPanel({ game, me, hostId, turnSkipEndsAt, onKick, focusId
               <i className="pawn-badge" style={{ ['--pc' as string]: p.color }}>
                 <Pawn pawn={p.pawn} color={p.color} size={20} />
               </i>
-              <span className="pname">
-                {p.name}
-                {p.id === me && ' (sen)'}
-                {p.id === hostId && <span className="crown" title="Oda sahibi"> ♛</span>}
+              <span className="pinfo">
+                <span className="pname">
+                  <span className="pname-text">{p.name}</span>
+                  {p.id === hostId && (
+                    <span className="crown" title="Oda sahibi">
+                      ♛
+                    </span>
+                  )}
+                  {p.id === me && <em className="you">sen</em>}
+                  {p.id === game.currentPlayerId && !p.bankrupt && game.phase !== 'finished' && <em className="turn-tag">sırada</em>}
+                </span>
+                {!p.bankrupt && (props > 0 || p.jailCards > 0) && (
+                  <span className="pmeta">
+                    {props > 0 && (
+                      <span title={`${props} mülk`}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M12 3.5 3 11h2.5v9h13v-9H21z" fill="currentColor" />
+                        </svg>
+                        {props}
+                      </span>
+                    )}
+                    {p.jailCards > 0 && (
+                      <span title="Hapisten Çık kartı">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <rect x="5" y="3" width="14" height="18" rx="2.5" fill="none" stroke="currentColor" strokeWidth="2" />
+                          <path d="M9.5 7v10M14.5 7v10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                        </svg>
+                        {p.jailCards > 1 ? p.jailCards : ''}
+                      </span>
+                    )}
+                  </span>
+                )}
               </span>
               <span className="chips">
                 {p.bankrupt && <em>iflas</em>}
@@ -65,7 +93,6 @@ export function PlayersPanel({ game, me, hostId, turnSkipEndsAt, onKick, focusId
                 {!p.connected && !p.bankrupt && <em>çevrimdışı</em>}
               </span>
               <span className="cash-cell">{p.bankrupt ? '' : <AnimatedCash value={p.cash} />}</span>
-              <span className="muted small">{props > 0 ? `${props} arsa` : ''}</span>
               {isHost && p.id !== me && !p.bankrupt && game.phase !== 'finished' && (
                 <KickButton name={p.name} inGame onKick={() => onKick(p.id)} />
               )}

@@ -122,9 +122,9 @@ export function ActionBar({ game, me, auctionEndsAt, act }: Props) {
     case 'start-roll': {
       const group = game.startGroups.find((g) => g.length > 1) ?? [];
       const waiting = group.includes(me) && game.startRolls[me] === undefined;
+      // Başlık tahtanın ortasında; burada sadece buton ya da kısa durum
       return (
         <div className="card">
-          <h2>Kim başlayacak?</h2>
           {waiting ? (
             <>
               {btn('Zar at', { type: 'start-roll' })}
